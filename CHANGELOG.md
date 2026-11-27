@@ -1,3 +1,7 @@
+## [0.89.1] - 27 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.109.0 — groupes d'utilisateurs et droits métiers dans le jeton
+- **`HUB_base` 3.108.2 → 3.109.0** : droits métiers (préférences attribuées par les administrateurs, invisibles pour les utilisateurs) et groupes d'utilisateurs (tag + droits + membres) gérés dans la page Préférences du Hub et transmis aux applications dans le claim `tags` du jeton de login (`hub:groupes` pour les tags de groupes). Durcissement de `GET /api/tags/user/{username}` (soi-même / admin / compte de service) ; audit des préférences, droits et groupes. Migration Hub 071 (appliquée automatiquement au démarrage).
 ## [0.89.0] - 27 novembre 2026
 
 ### ⚡ Retrait du système seed (non utilisé) — pointeurs hubctl 0.24.0 + HUB_base 3.108.2
