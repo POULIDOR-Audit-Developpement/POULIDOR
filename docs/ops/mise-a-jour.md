@@ -94,15 +94,42 @@ déploiement (origin en SSH) les fait passer par la même clé :
 bash scripts/migration-oss.sh
 ```
 
-**3. Avant de relancer le Hub** — la valeur par défaut de `PHILIA_NG_DOMAIN`
-(hôte du proxy) change avec cette version : si votre `.env` ne la définit pas,
-ajoutez-y explicitement le domaine que votre proxy sert aujourd'hui, sinon
-`server_name` et le certificat émis ne correspondront plus.
+**3. Avant de relancer le Hub** — l'ancienne variable de domaine du Hub (une
+ligne `*_DOMAIN` de votre `.env`) n'existe plus dans cette version : le vhost
+nginx codé en dur qui servait un service externe sur le port 443 du Hub a été
+supprimé au profit du routage générique par noms (vue admin « Routage »).
+Si votre `.env` la définit encore, elle devient
+simplement sans effet — suivez l'étape 4 ci-dessous pour re-servir le domaine
+via le mécanisme générique.
 
 ```bash
 ./hub.sh up-prod                     # recréer si les images ont changé
 ./hubctl doctor                      # vérification complète
 ```
+
+**4. Après le redémarrage : re-servir le domaine via le routage générique**
+(une fois, seulement si votre déploiement servait un domaine public via
+l'ancien vhost dédié) :
+
+1. UI admin, vue **Routage** : renseigner la zone DNS si elle est vide
+   (`hub_dns_zone`, ex. `hub.example.lan`) — c'est elle qui active le
+   routage par noms.
+2. Toujours dans la vue **Routage**, créer un **service routé** : nom
+   libre (ex. le nom du service externe), `dns_name` = le domaine que
+   servait l'ancien vhost — le domaine figurant dans cette variable de
+   votre `.env` (FQDN complet, il peut être
+   hors zone), `target_url` = la cible HTTPS du proxy (ex.
+   `https://host.docker.internal:4443`, port HTTPS publié par l'application
+   proxy du parc).
+3. Le certificat dédié (CN/SAN = domaine exact, signé par la CA interne du
+   Hub) est émis automatiquement à la première publication du routage —
+   aucun `certs/server/…` à créer à la main.
+
+Équivalent via l'API admin : `PUT /api/routing/zone` puis
+`POST /api/routing/services` (champs `name`, `dns_name`, `target_url`,
+`is_enabled`). Tant que ce service n'est pas créé, le domaine public n'est
+plus servi sur le 443 du Hub ; l'application reste joignable sur son port
+publié et via son nom de routage d'app (`<dns_name>.<zone>`).
 
 Le script renomme l'ancien `.git` (rollback trivial possible) et conserve
 tous vos fichiers locaux. Après migration, la routine officielle ci-dessus
