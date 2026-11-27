@@ -1,3 +1,8 @@
+## [0.89.2] - 27 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.110.0 — routage générique, retrait du bloc app-spécifique codé en dur
+- **`HUB_base` 3.109.0 → 3.110.0** : retrait du bloc app-spécifique codé en dur du Hub (variable de domaine historique, vhost nginx dédié, script de rendu, bootstrap du cert, tests associés — ~600 lignes) : zéro code app-spécifique dans le Hub. Le routage par noms gagne le **certificat TLS dédié** pour tout service routé dont le `dns_name` est hors zone (`routed_service`, émission idempotente par la CA interne à la publication ; wildcard `*.<zone>` inchangé pour les entrées in zone). Un domaine public externe se déclare désormais dans la vue admin **Routage** comme service routé — voir `docs/ops/mise-a-jour.md`, étape 4 (migration post-upgrade) ; une variable de domaine résiduelle dans un `.env` devient sans effet.
+- **Docs** : consigne OSS de `docs/ops/mise-a-jour.md` réécrite (la variable historique n'existe plus ; procédure zone DNS + service routé + cert auto-émis, via UI admin ou `PUT /api/routing/zone` + `POST /api/routing/services`).
 ## [0.89.1] - 27 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.109.0 — groupes d'utilisateurs et droits métiers dans le jeton
