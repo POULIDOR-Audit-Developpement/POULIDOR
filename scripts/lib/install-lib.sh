@@ -43,17 +43,21 @@ install_usage() {
     say ""
     say "  --force    Force la réinitialisation du Hub (.env régénéré)."
     say "  --runner   Installe aussi le runner CI GitHub self-hosted (GH_PAT ou prompt)."
+    say "  --uninstall Désinstalle hubctl du serveur (unités systemd, état, marker shell)"
+    say "             — les DONNÉES (volumes docker) ne sont PAS supprimées."
     say "  --help     Affiche cette aide."
 }
 
 install_parse_args() {
     FORCE=false
     RUNNER=false
+    UNINSTALL=false
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --force) FORCE=true; shift ;;
             --runner) RUNNER=true; shift ;;
             --no-runner) RUNNER=false; shift ;;  # compat : le runner est désormais en opt-in
+            --uninstall) UNINSTALL=true; shift ;;
             -h|--help)
                 install_usage
                 exit 0
@@ -274,5 +278,36 @@ install_host_service() {  # install_host_service <nom> : 0 si le service est pos
         ok "Service $nom déjà à jour"
     fi
     rm -f "$tmp"
+    return 0
+}
+
+uninstall_host_services() {  # retire les unités hubctl posées en root (miroir install_host_service)
+    local unit_dir="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+    local svc
+    # 1. Désactiver les services/timers potentiellement actifs (les autres noms
+    #    échouent silencieusement — 2>/dev/null).
+    for svc in hubctl-atelier.service hubctl-update.service hubctl-repair.service hubctl-repair.timer; do
+        if systemctl is-active --quiet "$svc" 2>/dev/null || systemctl is-enabled --quiet "$svc" 2>/dev/null; then
+            systemctl disable --now "$svc" >/dev/null 2>&1 || true
+            ok "Service $svc désactivé"
+        fi
+    done
+    # 2. Retirer les unités hubctl-* posées (atelier, update, repair service+timer).
+    local removed=0
+    for f in "$unit_dir"/hubctl-*; do
+        if [ -f "$f" ]; then
+            rm -f "$f"
+            removed=$((removed + 1))
+        fi
+    done
+    if [ "$removed" -gt 0 ]; then
+        systemctl daemon-reload
+        ok "$removed unité(s) hubctl-* retirée(s) de $unit_dir"
+    else
+        say "  Aucune unité hubctl-* dans $unit_dir (rien à faire)"
+    fi
+    # Le runner CI GitHub (actions.runner.*.service, opt-in --runner) est
+    # volontairement laissé : son retrait passe par son propre uninstaller
+    # (./bin/config.sh remove du runner) — jamais automatique ici.
     return 0
 }
