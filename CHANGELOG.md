@@ -1,6 +1,11 @@
 ## [0.89.16] - 28 novembre 2026
 
-### ⚡ Cycle atelier sans fantôme — hubctl : purge registre + anti-zombie (code sur branche `feat/hubctl-workshop-purge`, pointeur au merge)
+### ⚡ Cycle atelier sans fantôme — pointeurs hubctl 0.27.0 + HUB_base 3.117.0 + socle 2.41.0
+- **pointeurs épinglés (cette release méta)** :
+  * `hubctl_src` → 0.27.0 (purge registre CLI + anti-zombie + ship explicite, détail ci-dessous) ;
+  * `HUB_base` → 3.117.0 : endpoint interne `DELETE /api/apps/workshop-registry/{ws_slug}` (réseau Docker, garde `is_workshop=True` + suffixe `-ws`, idempotent — même modèle que `/register`) + parité UI (`_op_create` purge fantôme fail-hard, `_op_remove`/`_op_ship` anti-zombie, statut cleanup ≠ déploiement) ; suite 2282 passed ;
+  * `HUBsocle` → 2.41.0 : backoff d'enregistrement `15→30→60→120→300 s` (reset au succès) + log 401 de réinscription unique (ERROR une fois, puis DEBUG) ; suite 446 passed.
+
 - **`hubctl` (C1→C4, ce cycle)** : la classe d'incident « atelier recyclé sans
   credentials M2M » (3 270 × 401 `POST /api/apps/register` d'un atelier zombie
   d'une app du parc, diagnostic 28/11/2026) devient impossible côté CLI :
