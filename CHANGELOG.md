@@ -1,3 +1,47 @@
+## [0.89.16] - 28 novembre 2026
+
+### ⚡ Cycle atelier sans fantôme — hubctl : purge registre + anti-zombie (code sur branche `feat/hubctl-workshop-purge`, pointeur au merge)
+- **`hubctl` (C1→C4, ce cycle)** : la classe d'incident « atelier recyclé sans
+  credentials M2M » (3 270 × 401 `POST /api/apps/register` d'un atelier zombie
+  d'une app du parc, diagnostic 28/11/2026) devient impossible côté CLI :
+  * **helper `_ws_purge_registry(ws_slug)`** : `DELETE /api/apps/workshop-registry/{ws_slug}`
+    (endpoint interne HUB_base, accès réseau Docker — même modèle que `/register`,
+    pas de bearer ; timeout 10 s), table de verdicts fermée `ok` / `injoignable` /
+    `403-whitelist` / `404-hub-ancien` / `http-<code>`, ne lève jamais ;
+  * **suppression** (`_remove_workshop`) : après `down -v`, garde **anti-zombie** par
+    **label compose** (`com.docker.compose.project={ws_slug}`, jamais `--filter name=`
+    — match sous-chaîne) : `docker stop` de rattrapage puis, si des conteneurs
+    subsistent, échec explicite SANS unlink (`.workshop.env` reste la vérité,
+    atelier gérable ; état docker inconnu = refus prudent) ; sinon unlink puis
+    purge **best-effort** — verdict non-200 → WARNING avec les deux remèdes
+    (« purgée automatiquement à la prochaine création de cet atelier ; sinon
+    suppression via l'UI Hub »), la purge ne fait JAMAIS échouer une suppression ;
+  * **création** (`_create_workshop`) : purge idempotente du fantôme registre en
+    tête (après préchecks, avant allocation ports/subnet), verdicts **fail-hard** —
+    Hub injoignable → « Hub injoignable », 404 → « Hub trop ancien : endpoint de
+    purge absent, mettre à jour HUB_base », 403 → whitelist
+    (`APP_WHITELIST_NETWORKS`) nommée ; dry-run sans effet de bord (pas de DELETE) ;
+  * **ship** (`_ship_workshop`) : capte le retour de `_remove_workshop` — cleanup
+    incomplet → bilan « prod déployée ✓ / suppression d'atelier incomplète —
+    atelier conservé pour diagnostic » et retour False (jamais un
+    « ✓ Atelier supprimé » trompeur) ; `--close-all` inchangé (compte déjà les False).
+- **Docs** : skill `app-workshop-mover` — flux [×] en 5 étapes (DOWN-V → ANTI-Z →
+  UNLINK → PURGE), « pourquoi » de l'incident 28/11/2026, Common Mistakes
+  (suppression manuelle de `.workshop.env` toujours interdite ; zombie désormais
+  auto-détecté ; échec ship ≠ succès prod).
+- **Companions (branches dédiées, autres repos)** : HUB_base — endpoint
+  `DELETE /api/apps/workshop-registry/{ws_slug}` (`require_direct_entry`, gardes
+  `is_workshop` + suffixe `-ws`, cascade SA owner) + parité UI ; HUBsocle — backoff
+  d'enregistrement 15→300 s + log 401 unique.
+- **Tests** : 16 nouveaux (`test_workshop_purge.py` — verdicts du helper, purge à la
+  suppression, anti-zombie label compose, fail-hard création × 3 + log « purge
+  fantôme », dry-run, ship cleanup échoué) ; tests atelier existants rendus
+  hermétiques (mock de la purge — plus aucun DELETE réel vers le Hub en test).
+  Suite hubctl complète : **1084 passed, 7 skipped**.
+- NB release : le code vit dans le sous-module Hubctl (branche
+  `feat/hubctl-workshop-purge`, base efbd15a) — le pointeur sera épinglé au merge
+  via `release-on-main` (bump minor hubctl attendu).
+
 ## [0.89.15] - 28 novembre 2026
 
 ### ⚡ Pointeur hubctl 0.26.1 — 11 minors des reviews (défense en profondeur)
