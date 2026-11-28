@@ -129,7 +129,9 @@ automatiquement par `_ship_workshop` à la fin d'un `--prod` réussi.
             Restants → 1 docker stop + re-check ; encore restants → ÉCHEC explicite :
             PAS d'unlink, .workshop.env conservé (l'atelier reste gérable, jamais orphelin).
 4. UNLINK   rm APPS/X/.workshop.env — seulement si ZÉRO conteneur du projet subsiste.
-5. PURGE    DELETE /api/apps/workshop-registry/X-ws (endpoint interne Hub, accès réseau
+5. VOLUMES  purge des volumes externes `{slug}-ws-*` résiduels (best-effort — le clone
+            DB créé hors compose survit au down -v)
+6. PURGE    DELETE /api/apps/workshop-registry/X-ws (endpoint interne Hub, accès réseau
             Docker — même modèle que /register, pas de bearer). Best-effort : verdict
             non-200 (Hub injoignable / ancien / whitelist IP) → simple WARNING avec les
             deux remèdes (« purgée automatiquement à la prochaine création de cet
