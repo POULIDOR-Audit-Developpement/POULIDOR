@@ -1,3 +1,18 @@
+## [0.89.13] - 28 novembre 2026
+
+### ⚡ Skills parc : leçons du cycle App Santé 3.112→3.116
+- **`release-on-main`** : garde OSS (jamais de nom d'app/client protégé dans le
+  CHANGELOG/commits — refus pré-push avec extrait rédigé) ; interdiction des pipes
+  masquant un code de sortie à l'étape 4 (`| tail` a déjà masqué un refus de push →
+  registre « merged » sans merge réel) ; pointeur de sous-module = SHA complet
+  résolu par `rev-parse` + `cat-file -t` côté sous-module + `parc-meta-check`
+  (un préfixe collé à la main a déjà créé un drift) ; tête du CHANGELOG variable
+  selon les dépôts ; la version cible peut avancer sous vos pieds (sessions
+  parallèles).
+- **`agent-isolation-git`** : snippet étape 4 durci (`set -e -o pipefail`),
+  marquage registre « merged » uniquement après push réussi, ligne de pièges
+  ajoutée. Validé par scénario piégé (subagent) : les 4 pièges navigués sans faute.
+
 ## [0.89.12] - 28 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.116.1 — fix auto-tag (URL HTTPS explicite)
