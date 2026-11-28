@@ -1,3 +1,12 @@
+## [0.89.9] - 28 novembre 2026
+
+### ⚡ Correctif pointeur HUB_base 3.115.0 (SHA complet)
+- **`HUB_base`** : le pointeur épinglé par 0.89.8 référençait un SHA erroné (préfixe
+  ambigu collé à la main au lieu du SHA complet résolu — `update-index --cacheinfo`
+  ne valide pas l'existence de l'objet côté méta). Réépinglé sur le vrai HEAD
+  `main` de HUB_base (a32e002aaa32…), contenu du merge 3.115.0 inchangé. Détecté par
+  `parc-meta-check`.
+
 ## [0.89.8] - 28 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.115.0 — version GitHub sur les vignettes App Santé
