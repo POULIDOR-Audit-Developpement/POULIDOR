@@ -1,3 +1,11 @@
+## [0.89.12] - 28 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.116.1 — fix auto-tag (URL HTTPS explicite)
+- **`HUB_base` 3.116.0 → 3.116.1** : l'auto-tag passait par le remote `origin` des
+  clones, parfois en SSH alors que le conteneur hub-api n'a pas de binaire ssh →
+  tagging sauté. Désormais `repo_url` HTTPS explicite côté deploy, avec conversion
+  scp-like → HTTPS en repli. Backend seul, aucune migration.
+
 ## [0.89.11] - 28 novembre 2026
 
 ### ⚡ Pointeur hubctl 0.25.0 — auto-réparation du parc (repair one-shot, timer 04:30, `/repair/*`)
