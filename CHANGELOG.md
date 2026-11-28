@@ -681,6 +681,11 @@
 
 ---
 
+## [0.89.6] - 28 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.113.1 — suite de test verte en conteneur
+- **`HUB_base` 3.113.0 → 3.113.1** : les 4 échecs résiduels de `make test-docker` (aucun changement produit) sont corrigés — secret d'exemple TOTP conforme à la politique pyotp ≥ 2.9 (≥ 112 bits ; l'image embarque 2.12.2), confs nginx frontend copiées vers `/code/frontend/` par le Makefile de test (hors contexte image), et contrat « fichier illisible → warning + no-op » des overrides d'atelier testé par monkeypatch (chmod 000 n'empêche pas root de lire). Suite complète : 2170 passed, 0 failed.
+
 ## [0.89.5] - 28 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.113.0 — infos de MAJ + changelog automatiques (backfill git_repo_url)
