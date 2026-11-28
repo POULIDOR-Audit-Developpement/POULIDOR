@@ -1,3 +1,17 @@
+## [0.89.15] - 28 novembre 2026
+
+### ⚡ Pointeur hubctl 0.26.1 — 11 minors des reviews (défense en profondeur)
+- **`hubctl` 0.26.0 → 0.26.1** : fixes des minors relevés par les reviews des chantiers
+  auto-réparation et désinstallation — wording fetch du doctor porté par constante
+  partagée, apps sur branche non-main passées en « pending » (plus de fast-forward
+  silencieux d'une branche épinglée), constante stale importée, rotation de
+  `history.jsonl` à 1 Mo, merge d'état du daemon gardé par `generated_at`, garde
+  `rmtree` pathologique (`/`, `$HOME`, cwd), scan des unités `hubctl-*.bak-*`,
+  sonde docker unique (inventaire réutilisé par le garde), bashrc chirurgical incluant
+  la ligne vide, mapping flags→niveaux testé, `hubctl-repair.service` gagne
+  `After=docker.service` (jamais de `Requires=`). Aucun garde-fou métier modifié.
+  Suite complète : 1068 passed, 7 skipped.
+
 ## [0.89.14] - 28 novembre 2026
 
 ### ⚡ Pointeur hubctl 0.26.0 — auto-désinstallation propre · 🗑️ `install.sh --uninstall`
