@@ -1,3 +1,8 @@
+## [0.89.4] - 28 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.112.0 — bandeaux MAJ + activité sur les vignettes App Santé
+- **`HUB_base` 3.111.0 → 3.112.0** : la vue App Santé affiche maintenant un **bandeau ambre « ⬆ MAJ DISPONIBLE · vX → vY » avec bouton « Mettre à jour »** directement sur la vignette (plus besoin du menu ⋯), et un **bandeau bleu d'activité en direct** (démarrage/arrêt/redémarrage, mise à jour avec étape courante type « Build des images 3/5 » + barre de progression, création/màj/suppression d'atelier, déploiement de branche). Détection des MAJ parallélisée (concurrence 5 — le badge n'apparaît plus en retard), correction de l'absence d'indicateur pendant une MAJ (refs mortes `updateBtn_`), version du footer masquée quand le bandeau la montre déjà, cache-busting `?v=3.112.0` sur tous les assets (cache navigateur à 7 jours). Frontend pur : aucun changement backend, aucune migration.
+
 ## [0.89.3] - 28 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.111.0 — alertes admin : brute-force par identité + recalibrage anti-spam
