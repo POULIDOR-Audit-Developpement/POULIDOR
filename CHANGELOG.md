@@ -1,3 +1,11 @@
+## [0.89.17] - 28 novembre 2026
+
+### ⚡ Pointeurs hubctl 0.27.1 + HUB_base 3.117.1 — purge des volumes externes d'atelier
+
+- `hubctl_src` → **0.27.1** : purge des volumes externes `{slug}-ws-*` à la suppression d'atelier (le clone DB créé hors compose s'accumulait — observé en E2E 28/11) ; consolide aussi la purge registre + anti-zombie initialement préparés en 0.27.0 (jamais publiée — un refus de garde OSS sur un autre dépôt avait interrompu la séquence de push) ;
+- `HUB_base` → **3.117.1** : parité UI de la purge volumes (`_op_remove`/`_op_ship`, best-effort non bloquant, bilan `🧹`) ; suite 2286 passed ;
+- skill `app-workshop-mover` : flux de suppression documenté avec l'étape volumes.
+
 ## [0.89.16] - 28 novembre 2026
 
 ### ⚡ Cycle atelier sans fantôme — pointeurs hubctl 0.27.0 + HUB_base 3.117.0 + socle 2.41.0
