@@ -34,6 +34,42 @@ export DEBIAN_FRONTEND=noninteractive
 source "$ROOT_DIR/scripts/lib/install-lib.sh"
 
 install_parse_args "$@"
+
+# ── Mode désinstallation (avant toute phase d'installation) ─────────────────
+# Retire ce que l'installation a posé sur l'hôte : unités systemd (root),
+# état ~/.config/hubctl, marker shell. Les DONNÉES (volumes docker : DB du
+# Hub, fichiers apps) ne sont JAMAIS supprimées ici — export/backup avant !
+if $UNINSTALL; then
+    say ""
+    say "${BOLD}${CYAN}── Désinstallation du Hub POULIDOR ──${NC}"
+    warn "Les DONNÉES (volumes docker : DB, fichiers apps) ne sont PAS supprimées."
+    warn "Export recommandé avant : ./hubctl vault backup_all (ou export via l'UI admin)."
+    say "Seront retirés : unités systemd hubctl-*, ~/.config/hubctl, marker ~/.bashrc."
+    read -r -p "Continuer ? [y/N] " _rep || true
+    if ! [[ "${_rep:-}" =~ ^[yY]$ ]]; then
+        say "Annulé — rien n'a été modifié."
+        exit 0
+    fi
+    # 1. Arrêt des conteneurs Hub — JAMAIS -v (volumes préservés).
+    if [ -f HUB_base/docker-compose.yml ]; then
+        docker compose -f HUB_base/docker-compose.yml -f HUB_base/docker-compose.override.yml down 2>/dev/null \
+            || make -C HUB_base down 2>/dev/null \
+            || warn "Arrêt docker incomplet — conteneurs à arrêter à la main (docker ps)"
+    fi
+    # 2. Unités systemd posées en root (atelier, update, repair service+timer).
+    uninstall_host_services
+    # 3. État utilisateur + marker shell (délégation hubctl, sans sudo).
+    if [ -x ./hubctl ]; then
+        ./hubctl uninstall --units --state --shell --yes || warn "hubctl uninstall a signalé un échec — commandes manuelles affichées ci-dessus"
+    else
+        warn "./hubctl absent — à retirer à la main : ~/.config/hubctl, ~/.config/poulidor/, lignes « poulidor/parc.sh » dans ~/.bashrc"
+    fi
+    say ""
+    ok "Désinstallation terminée."
+    say "Volontairement préservé : volumes docker (données) — purge volontaire : scripts/parc-docker-maintenance.sh"
+    exit 0
+fi
+
 # ── Vérifications préalables ─────────────────────────────────────────────────
 
 say ""
