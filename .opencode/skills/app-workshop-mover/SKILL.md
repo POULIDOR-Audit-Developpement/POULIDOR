@@ -22,7 +22,8 @@ tourne avec un clone de sa DB.
 - **[⇧] Déployer en prod** : `./hubctl atelier X --prod` — déploie `origin/main`
   validé en atelier, puis supprime l'atelier.
 - **[×] Supprimer l'atelier** : re-`./hubctl atelier X` (menu 4 choix) → choix 3 —
-  `docker compose -p X-ws down -v` + suppression de `.workshop.env`.
+  `docker compose -p X-ws down -v` + garde anti-zombie + suppression de `.workshop.env`
+  + purge de la fiche Hub `{slug}-ws` (best-effort — cf. « Action [×] » plus bas).
 - **[××] Fermer TOUS les ateliers** : `./hubctl atelier --close-all [--yes]` —
   récapitulatif des ateliers actifs, confirmation globale unique, puis suppression
   de chacun via `_remove_workshop` (rc 0 = ok, 1 = échecs partiels, 2 = refus sans
@@ -122,12 +123,34 @@ automatiquement par `_ship_workshop` à la fin d'un `--prod` réussi.
             3) supprimer  4) annuler — précédé de l'état :
             « teste WS_REF @ WS_COMMIT[:8] (code VERSION) »
 2. DOWN-V   docker compose -p X-ws down -v   ← SEUL usage légitime de -v dans le cycle
-3. UNLINK   rm APPS/X/.workshop.env
+3. ANTI-Z   conteneurs restants ? détection par LABEL compose
+            (docker ps -a --filter label=com.docker.compose.project=X-ws --format {{.ID}},
+            JAMAIS --filter name= : match sous-chaîne, faux positifs).
+            Restants → 1 docker stop + re-check ; encore restants → ÉCHEC explicite :
+            PAS d'unlink, .workshop.env conservé (l'atelier reste gérable, jamais orphelin).
+4. UNLINK   rm APPS/X/.workshop.env — seulement si ZÉRO conteneur du projet subsiste.
+5. PURGE    DELETE /api/apps/workshop-registry/X-ws (endpoint interne Hub, accès réseau
+            Docker — même modèle que /register, pas de bearer). Best-effort : verdict
+            non-200 (Hub injoignable / ancien / whitelist IP) → simple WARNING avec les
+            deux remèdes (« purgée automatiquement à la prochaine création de cet
+            atelier ; sinon suppression via l'UI Hub ») — JAMAIS bloquant.
 ```
 
 C'est le **seul** endroit du cycle où `down -v` est permis (destruction
 explicite du volume cloné de la sandbox). Partout ailleurs, `down -v` est
 INTERDIT ( risquerait de destroy la DB prod `X-postgres-data`).
+
+**Pourquoi la purge registre (28/11/2026)** : la fiche Hub `{slug}-ws` (et son
+SA owner) ne sont créées qu'à la première inscription. Sans purge, un atelier
+recréé du même slug s'inscrit sans credentials M2M valides → réinscription
+refusée (401) en boucle → flood d'audit (incident du 28/11/2026 : 3 270
+erreurs d'un atelier zombie). La purge est donc systématique des deux côtés :
+à la suppression (best-effort, ci-dessus) ET en tête de **création**
+(`_create_workshop` purge idempotente du fantôme, verdicts **fail-hard** —
+Hub injoignable, ancien (404) ou whitelist IP (403) refusent la création).
+`_ship_workshop` capte le retour de `_remove_workshop` : cleanup incomplet →
+bilan « prod déployée ✓ / suppression d'atelier incomplète — atelier conservé
+pour diagnostic » et échec explicite (rc non-zéro).
 
 ## Cycle de test de mise à jour (implémenté)
 
@@ -329,7 +352,8 @@ atelier_parser.add_argument("app", help="Slug de l'app")
 | Éditer `.env` au lieu de `.workshop.env` pour l'atelier | L'atelier écrase la config prod | L'atelier lit `.env` (commun) + override par `.workshop.env` (spécifique atelier) |
 | Lancer `git pull`/`git checkout` manuels dans `APPS/X` pendant que l'atelier tourne | Code modifié à chaud pour l'atelier ET la prod (working tree partagé), sans tracing | Utiliser `./hubctl atelier X --maj` (hygiène + rollback + tracing `WS_REF`/`WS_COMMIT`) |
 | Confondre "atelier actif" et "mode dev" | Le mode dev est global au parc, l'atelier est par-app | Mode dev = `auto_detect_mode()` retourne "dev" si ≥1 atelier actif |
-| Supprimer `APPS/X/.workshop.env` à la main | Atelier zombie (conteneurs tournent sans override) | Toujours passer par `./hubctl atelier X` pour cleanup propre |
+| Supprimer `APPS/X/.workshop.env` à la main | Fiche fantôme au registre Hub (`{slug}-ws` sans SA utilisable) et atelier ingérable | **Reste interdit.** Toujours passer par `./hubctl atelier X` : depuis le 28/11/2026, le zombie (conteneurs subsistants) est auto-détecté (label compose) — l'unlink n'a lieu que si zéro conteneur subsiste, et la fiche Hub est purgée (fail-hard à la création, best-effort à la suppression) |
+| Ignorer l'échec « suppression d'atelier incomplète » d'un `--prod` | État silencieusement partiel (prod ✓, atelier zombie) | Le ship échoue explicitement : diagnostiquer (`docker ps -a --filter label=com.docker.compose.project=X-ws`), relancer la suppression |
 
 ## Red Flags — STOP et corriger
 
