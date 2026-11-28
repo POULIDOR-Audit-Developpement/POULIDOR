@@ -1,3 +1,13 @@
+## [0.89.10] - 28 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.116.0 — auto-tag sémantique après déploiement
+- **`HUB_base` 3.115.0 → 3.116.0** : après chaque déploiement réussi (mise à jour
+  directe ou ship atelier→prod), le HUB pose et pousse automatiquement le tag
+  `vX.Y.Z` sur le commit déployé — version lue dans le fichier `VERSION` de l'app,
+  fallback dernier tag semver + 0.0.1, idempotent (jamais de retag), non bloquant.
+  Complète le chip `GH …` des vignettes (3.115.0) : les apps passeront de `GH ?` à
+  `GH =` / `GH vX` dès leur première mise à jour. Backend seul, aucune migration.
+
 ## [0.89.9] - 28 novembre 2026
 
 ### ⚡ Correctif pointeur HUB_base 3.115.0 (SHA complet)
