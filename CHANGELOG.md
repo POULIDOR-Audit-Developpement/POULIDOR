@@ -681,6 +681,11 @@
 
 ---
 
+## [0.89.5] - 28 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.113.0 — infos de MAJ + changelog automatiques (backfill git_repo_url)
+- **`HUB_base` 3.112.0 → 3.113.0** : plus besoin de saisir l'adresse GitHub d'une application pour voir son bandeau « MAJ DISPONIBLE » et son changelog — le Hub déduit désormais `git_repo_url` tout seul depuis le remote `origin` du clone local `APPS/<slug>`, au register comme au déploiement (une URL saisie manuellement n'est jamais écrasée ; normalisation SSH→HTTPS conservée). Nouvelle route admin `POST /api/apps/sync-git-urls` pour activer d'un coup les apps déjà installées sans URL renseignée. Aucune migration BDD, frontend inchangé, `hubctl update` inchangé ; update-check/changelog continuent de passer par l'API GitHub (PAT).
+
 
 
 ---
