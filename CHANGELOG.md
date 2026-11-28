@@ -1,3 +1,17 @@
+## [0.89.11] - 28 novembre 2026
+
+### ⚡ Pointeur hubctl 0.25.0 — auto-réparation du parc (repair one-shot, timer 04:30, `/repair/*`)
+- **`hubctl` 0.24.0 → 0.25.0** : `hubctl repair [--yes]` applique seul les remèdes sûrs du
+  `doctor` — branches locales mergées, submodules sur déploiement (HEAD détaché uniquement),
+  apps propres en fast-forward — et laisse les cas ambigus en « pending » (état
+  `~/.config/hubctl/repair/state.json` + `history.jsonl`). Jamais de `reset --hard`, jamais
+  d'app divergente/sale/atelier, exécution par actions structurées (whitelist, test
+  d'injection présent). L'agent update expose `GET /repair/status`, `POST /repair/run`,
+  `POST /repair/apply` (port 8778, token atelier) pour le pilotage Hub. Planification
+  `hubctl-repair.timer` (04:30, `Persistent=true`, horaire surchargeable via
+  `REPAIR_TIMER_ONELINER` dans le `.env` parc), units posées aussi à l'`init`/bootstrap.
+  Phase 2 (propositions IA locale Ollama/Granite) à venir. Suite complète : 1041 passed.
+
 ## [0.89.10] - 28 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.116.0 — auto-tag sémantique après déploiement
