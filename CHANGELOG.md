@@ -1,3 +1,20 @@
+## [0.89.14] - 28 novembre 2026
+
+### ⚡ Pointeur hubctl 0.26.0 — auto-désinstallation propre · 🗑️ `install.sh --uninstall`
+- **`hubctl` 0.25.0 → 0.26.0** : `hubctl uninstall [--yes] [--force] [--units|--state|--shell]`
+  retire la dette système de l'installation par niveaux confirmés — unités systemd
+  `hubctl-*` (disable --now + rm + daemon-reload), état `~/.config/hubctl/` (token,
+  logs, journal repair), marker shell (`~/.bashrc` + `~/.config/poulidor/`) — avec
+  garde-fous : refus si conteneurs Hub actifs (sauf `--force`), **jamais** les volumes
+  docker (données), **jamais** `/etc/docker/daemon.json` ; codes de sortie structurés
+  (`cancelled`/`failed` — rc 1 sur annulé/échec, aligné `app remove`) ; idempotent.
+- **`install.sh --uninstall`** : orchestration complète côté root — confirmation
+  explicite (les données/volumes ne sont PAS supprimées, export recommandé), arrêt des
+  conteneurs (jamais `-v`), retrait des unités en root (`uninstall_host_services`),
+  délégation état/marker à `hubctl uninstall`, rappel de la purge volontaire
+  (`scripts/parc-docker-maintenance.sh`). Runner CI GitHub laissé (retrait via son
+  propre uninstaller).
+
 ## [0.89.13] - 28 novembre 2026
 
 ### ⚡ Skills parc : leçons du cycle App Santé 3.112→3.116
