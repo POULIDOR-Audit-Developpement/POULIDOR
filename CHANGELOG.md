@@ -1,3 +1,8 @@
+## [0.89.7] - 28 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.114.0 — clarification de l'auth par token dans la récupération de mot de passe
+- **`HUB_base` 3.113.1 → 3.114.0** : la fenêtre « Récupération du mot de passe » s'ouvre désormais directement sur l'onglet **« Code de reset »** (la voie qui fonctionne pour tout le monde, code remis par un administrateur), l'onglet TOTP devient **« Code TOTP (si activé) »** avec des aides explicites — le code d'authentificateur n'existe que si l'auth par token a été activée au préalable —, une aide actionnable s'affiche même en cas d'erreur de saisie, et l'onglet « Authentification par token » de « Changer le mot de passe » explique enfin **à quoi sert l'activation** (réinitialiser soi-même son mot de passe sans administrateur) et ce que l'on fait sans token. Frontend pur (2 fichiers), anti-énumération inchangée, suite hôte 2242 passed, parcours navigateur des deux modales vérifié.
+
 ## [0.89.4] - 28 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.112.0 — bandeaux MAJ + activité sur les vignettes App Santé
