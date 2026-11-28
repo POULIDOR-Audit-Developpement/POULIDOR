@@ -1,4 +1,8 @@
-## [0.89.2] - 27 novembre 2026
+## [0.89.3] - 28 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.111.0 — alertes admin : brute-force par identité + recalibrage anti-spam
+- **`HUB_base` 3.110.0 → 3.111.0** : les admins ne sont plus spammés par les warnings « Échecs d'authentification en rafale » (seuil global 20→150 / 10 min) et « Pic d'erreurs Hub » (30→200 / 10 min) — le bruit normal d'un parc ~150 users (20 échecs/1 h, 37 erreurs/10 min) ne déclenche plus rien. Nouvelle détection **brute-force par identité en priorité Urgente** nommant le coupable : login visé (`audit_logs` login_failed groupé par target, ≥10/60 s — attrape les attaques multi-IP distribuées), IP source (401+429 cumulés sur `/api/auth/login`, ≥15/60 s — marteau-pilon mono-IP, deeplink Audit filtré sur l'IP) et service account M2M (`attempted_client_id` sur `/api/auth/token`, ≥15/60 s) ; cooldown indépendant par coupable, tout ajustable via `ALERT_BF_*`. Rate limiters et frontend inchangés, aucune migration.
+## ## [0.89.2] - 27 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.110.0 — routage générique, retrait du bloc app-spécifique codé en dur
 - **`HUB_base` 3.109.0 → 3.110.0** : retrait du bloc app-spécifique codé en dur du Hub (variable de domaine historique, vhost nginx dédié, script de rendu, bootstrap du cert, tests associés — ~600 lignes) : zéro code app-spécifique dans le Hub. Le routage par noms gagne le **certificat TLS dédié** pour tout service routé dont le `dns_name` est hors zone (`routed_service`, émission idempotente par la CA interne à la publication ; wildcard `*.<zone>` inchangé pour les entrées in zone). Un domaine public externe se déclare désormais dans la vue admin **Routage** comme service routé — voir `docs/ops/mise-a-jour.md`, étape 4 (migration post-upgrade) ; une variable de domaine résiduelle dans un `.env` devient sans effet.
