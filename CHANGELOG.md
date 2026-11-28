@@ -1,3 +1,8 @@
+## [0.89.8] - 28 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.115.0 — version GitHub sur les vignettes App Santé
+- **`HUB_base` 3.114.0 → 3.115.0** : la vue App Santé affiche désormais la **version GitHub à côté de la version du parc** sur chaque vignette — chip à 3 états : ambre `GH vX` (MAJ disponible, avec le bandeau et son bouton « Mettre à jour »), vert `GH =` (à jour), gris `GH ?` (dépôt non configuré ou pas de tag sémantique — le diagnostic devient visible). La détection retombe sur le **dernier tag sémantique** du repo quand il n'y a pas de release GitHub (cas de tous les repos du parc, jusqu'ici 404 silencieux) ; les instances d'atelier (`-ws`) sont exclues du contrôle. Frontend + backend du check, aucune migration.
+
 ## [0.89.7] - 28 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.114.0 — clarification de l'auth par token dans la récupération de mot de passe
