@@ -106,6 +106,27 @@ Date au format français. La section « Pour les utilisateurs » se place en tê
 - **Re-vérifier `git status` juste avant tout bump/commit de release** : l'activité d'autres sessions (ou d'agents en worktree) peut apparaître en cours de route (incident HUB_base du 17/09/2026 : bump empilé sur une release non commitée d'une autre session). Si le dépôt est sale ou la branche a avancé sur origin → faire le point avant de bump.
 - **Drift de sous-module** : lancer `bash scripts/parc-meta-check` (méta-repo) **en début de session** et **avant toute release méta**. Exit 1 = drift de pointeur, WIP non commité dans un sous-module, ou agents actifs dans un registre — traiter avant de bump (jamais d'embarquement silencieux d'un pointeur étranger : ne stage que ses propres pointeurs).
 - Ne jamais pousser sur `main` sans version incrémentée ni entrée CHANGELOG.
+- **Garde OSS (pre-push)** : les motifs sont locaux et l'extrait de refus est
+  rédigé (« ⟨motif N⟩ » à l'endroit exact du match). Jamais de nom d'app/client
+  protégé dans le CHANGELOG ou les messages de commit (cas réel : un slug d'app
+  client a fait refuser un push) — reformuler sans le nom et re-pousser.
+- **Jamais de pipe qui masque un code de sortie** sur les commandes critiques de
+  l'étape 4 (`git push … | tail -1` a déjà masqué un refus de garde → la suite du
+  script a déroulé et le registre a été marqué « merged » sans merge réel).
+  `set -e -o pipefail` en tête du script de merge, pas de pipe sur push/merge.
+- **Pointeur de sous-module (méta)** : SHA complet résolu par
+  `git -C <submodule> rev-parse <branche>` — ne jamais coller un préfixe à la
+  main (`update-index --cacheinfo` accepte un objet inexistant sans erreur) ;
+  vérifier l'objet côté sous-module (`git -C <submodule> cat-file -t <sha>`) et
+  relancer `scripts/parc-meta-check` après le push (cas réel : drift attrapé).
+- **Tête du CHANGELOG variable** : selon les dépôts, un header précède la
+  première entrée ou l'entrée est en tête directe, et `sync_version.py` insère
+  son placeholder là où il veut — lire les premières lignes réelles avant
+  d'insérer/compléter (ne jamais croire la structure d'un autre dépôt).
+- **La version cible bouge** : des sessions parallèles peuvent pousser des
+  versions pendant votre cycle (3 releases intercalées en un après-midi) —
+  relire `VERSION` + la tête du CHANGELOG du worktree juste avant le bump et
+  caler le numéro sur ce que vous voyez, pas sur celui prévu au départ.
 - Une entrée CHANGELOG manquante ou placeholder non complétée = release incomplète.
 - Les fichiers dérivés listés par le cas de détection doivent figurer dans le commit de release (sinon bump incomplet — ex. `ff7ec5a`).
 - **Version affichée du méta-repo** : le badge README, `guide.js` et les footers `data-parc-version` de `docs/guide-hub/` dérivent vite s'ils sont corrigés à la main (0.66.9 affiché pour un parc en 0.80.x — 14 versions de retard, constaté le 2026-11-04). Passer par `scripts/sync-parc-version.sh` au moment du bump, jamais d'édition manuelle de ces fichiers pendant une release.
