@@ -134,6 +134,9 @@ Usage : `agent_lock_acquire && { ... ; agent_lock_release; }` ou trap sur EXIT. 
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"   # revenir au worktree principal
+set -e -o pipefail   # un échec de push/merge ne doit JAMAIS passer inaperçu :
+                     # un pipe qui masque le code de sortie a déjà laissé le
+                     # registre marqué « merged » sans merge réel.
 agent_lock_acquire
 git fetch origin && git checkout main && git pull origin main
 git merge "origin/$BRANCHE" --no-ff
@@ -141,7 +144,8 @@ git merge "origin/$BRANCHE" --no-ff
 # Invoquer release-on-main (bump version + changelog) — skill dédié obligatoire.
 git push origin main
 git push origin --delete "$BRANCHE" 2>/dev/null   # optionnel
-# Marquer status='merged' dans le registre (sous le même lock)
+# Marquer status='merged' dans le registre (sous le même lock) — UNIQUEMENT
+# après un push réussi (pipefail actif), jamais avant.
 agent_lock_release
 ```
 
@@ -154,6 +158,7 @@ agent_lock_release
 | Modifier du code dans le worktree principal sans isoler | Conflit avec d'autres agents, WIP mélangé | Toujours worktree avant modif (si d'autres agents actifs) |
 | Oublier de libérer le lock | Tous les autres agents bloqués | try/finally ou `trap EXIT` systématique |
 | Merger sans tenir le lock | Deux agents bumpent la même version → conflit VERSION/CHANGELOG | Le lock couvre merge + release + push |
+| Pipe qui masque un échec de push (`… | tail`) | Registre marqué « merged » sans merge réel, branche jamais fusionnée | `set -e -o pipefail`, aucun pipe sur push/merge (cas réel 28/11/2026) |
 | Merger sans `release-on-main` | Push `main` sans bump = violation AGENTS.md | `release-on-main` obligatoire, appelé dans l'étape 4 |
 | Créer le worktree **avant** le registre | Pas de détection de collision | Étape 1 (registre) AVANT étape 2 (worktree) |
 | Nettoyer le worktree sans retirer l'entrée registre | Entrée fantôme = fausse collision | Étape 5 systématique après étape 4 |
