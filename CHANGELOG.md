@@ -1,3 +1,9 @@
+## [0.89.20] - 29 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.119.0 — « Groupes concernés » dans la modale catégorie
+
+- `HUB_base` → **3.119.0** : la modale d'une préférence mode Droit liste désormais les groupes qui accordent le droit et permet de les lier/détacher avec leurs valeurs (application via les endpoints groupes existants, validation/audit/SSE conservés) ; badge « · M groupes » ; état vide de la modale Groupe clarifié ; test de contrat front étendu, E2E navigateur validé.
+
 ## [0.89.19] - 29 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.118.0 — préférence « ignorable » (onboarding optional)
