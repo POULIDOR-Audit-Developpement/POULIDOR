@@ -1,3 +1,16 @@
+## [0.89.21] - 29 novembre 2026
+
+### ⚡ Pointeur HUBsocle 2.42.0 — shell frontend généré (Header version/dark mode/déconnexion)
+
+- `HUBsocle` → **2.42.0** : l'app générée par `INITIALISE.py` (variantes
+  python ET rust) embarque désormais le shell complet — `Header` socle
+  (badge version, statut Hub, dark mode persisté, Déconnexion),
+  `MessageArchive`, import du contrat CSS des composants socle (§5.7) et
+  barre header app-side en tokens `--hub-*` (recette hub-shell HUBCSS).
+  Parité avec HUBapp_TEMPLATE_base ; nouveau test de contrat
+  `test_generated_front_shell`. Applications du parc resynchronisées dans la foulée
+  (0.4.0 / 0.3.0 / 0.12.0 — hors sous-modules).
+
 ## [0.89.20] - 29 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.119.0 — « Groupes concernés » dans la modale catégorie
