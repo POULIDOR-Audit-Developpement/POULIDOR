@@ -1,3 +1,16 @@
+## [0.89.24] - 30 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.121.0 — grisage des apps offline sur le portail Mes Applications
+
+- `HUB_base` → **3.121.0** : les applications arrêtées ou hors ligne sont de
+  nouveau grisées et non cliquables sur le portail « Mes Applications » (état
+  runtime `health_status` servi instantanément par `GET /api/apps/` depuis le
+  cache health 10 s, badge d'état, toast explicatif au clic, badges
+  « X/Y indisponibles » sur les tuiles de groupe, grisage des modales de
+  groupe, SSE réaligné). Détail technique : CHANGELOG HUB_base 3.121.0.
+
+---
+
 ## [0.89.23] - 29 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.120.0 — garantie images socle du déploiement UI
