@@ -1,3 +1,21 @@
+## [0.89.23] - 29 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.120.0 — garantie images socle du déploiement UI
+
+- `HUB_base` → **3.120.0** : sur une VM cliente sans image socle locale, le
+  déploiement UI d'une app fine (35/38 héritent de `FROM
+  poulidor/socle-api:${SOCLE_VERSION}`) échouait sans remède exploitable.
+  Le pipeline détecte désormais l'image absente PUIS la construit
+  localement depuis la copie HUBsocle montée dans hub-api (`SOCLE_HOST_PATH`,
+  défaut `../HUBsocle`) — doctrine offline-first inchangée, jamais de pull,
+  drift de version refusé avant build (échec nommant les deux versions).
+  Ferme le constat pipeline UI vs registre privé du 29/11 ; l'arbitrage
+  « publier les images vers un registry » reste une décision mainteneur
+  distincte.
+- Les resyncs d'apps conservent à gérer la migration de projet compose
+  d'une app du parc (renommage de projet `_v2` → nom canonique ; détails
+  dans la note projet du 29/11).
+
 ## [0.89.22] - 29 novembre 2026
 
 ### ⚡ Pointeur HUBsocle 2.42.1 — reconnexion SSE recovery-aware (storm 401)
