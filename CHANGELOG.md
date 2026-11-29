@@ -1,3 +1,20 @@
+## [0.89.22] - 29 novembre 2026
+
+### ⚡ Pointeur HUBsocle 2.42.1 — reconnexion SSE recovery-aware (storm 401)
+
+- `HUBsocle` → **2.42.1** : correctif du storm 401 SSE constaté après un
+  redémarrage hub-api (714 échecs 401/h pendant 3 h). Le `onerror` SSE des
+  frontends ne replanifie plus la connexion avec le token JWT figé dans la
+  closure : chaque reprise re-lecte le token stocké (adoption si roté par un
+  autre onglet), refresh AVANT reconnexion s'il est expiré, re-login s'il est
+  absent, et retry recovery 30 s tant que le Hub reste injoignable. Le
+  refresh proactif pré-expiration gagne un rattrapage 30 s sur échec
+  transitoire (le succès silencieux avalait l'échec réseau). La même copie
+  fautive avait déjà été corrigée et livrée côté dépôt client (hors périmètre).
+- Les apps fines ramassent le fix à leur prochain build (le socle distribue
+  ses sources via `@poulidor/hub-socle`) — resynchronisation des apps à
+  planifier séparément.
+
 ## [0.89.21] - 29 novembre 2026
 
 ### ⚡ Pointeur HUBsocle 2.42.0 — shell frontend généré (Header version/dark mode/déconnexion)
