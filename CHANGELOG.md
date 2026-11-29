@@ -1,3 +1,9 @@
+## [0.89.19] - 29 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.118.0 — préférence « ignorable » (onboarding optional)
+
+- `HUB_base` → **3.118.0** : nouveau switch admin par catégorie (« Popup de bienvenue : ne pas déclencher ») — une catégorie optionnelle ne déclenche plus la popup d'onboarding (`newcat`/`onboarding`) tout en restant remplissable dans « Mes préférences » ; migration 072 idempotente, garde serveur `mandatory` (plus de popup à vide pour un user ne voyant que des droits), badge « Optionnelle » table admin ; 10 tests nouveaux + test de contrat front étendu ; E2E navigateur validé.
+
 ## [0.89.18] - 29 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.117.2 — toggles préférences muets + force R1 après bascule
