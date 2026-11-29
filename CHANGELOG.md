@@ -1,3 +1,9 @@
+## [0.89.18] - 29 novembre 2026
+
+### ⚡ Pointeur HUB_base 3.117.2 — toggles préférences muets + force R1 après bascule
+
+- `HUB_base` → **3.117.2** : correctif UI préférences — les toggles Libre/Droit et Unique/Multiples de la modale, le sélecteur « Lier une application », la pagination et le tri de l'onglet Utilisateurs étaient muets (convention data-action : valeur passée en `data-arg1` au lieu de `$el` + valeur en `data-arg2`, handlers `(el, val)` recevaient `val=undefined`) ; correctif backend `PATCH /api/tags/categories/{slug}` — la force R1 s'applique désormais sur l'état final d'assignment (bascule Droit→Libre + Unique/★ en une seule sauvegarde) ; tests contrat front + pytest dédié.
+
 ## [0.89.17] - 28 novembre 2026
 
 ### ⚡ Pointeurs hubctl 0.27.1 + HUB_base 3.117.1 — purge des volumes externes d'atelier
