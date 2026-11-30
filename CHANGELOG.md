@@ -1,3 +1,9 @@
+## [0.89.26] - 30 novembre 2026
+
+### ⚡ Pointeur HUBsocle 2.43.1 + fix harness vm_push_branch
+- **HUBsocle → 2.43.1** : réaction aux événements SSE ciblés réparée dans le shell généré — les gardes `force_logout` / `user_permissions_changed` comparaient encore `username` (claim `sub` du JWT) contre des payloads post-refonte qui ne portent plus que `user_id` (assainissement HUB_base 3.122.0). Les apps socle reçoivent les événements mais ne réagissaient plus (pas de logout auto, pas de refresh de token). Détail : CHANGELOG HUBsocle 2.43.1.
+- **`scripts/lib/vm-debian12.sh`** : `vm_push_branch` étape 5 sans recours réseau — `git fetch --no-recurse-submodules` du bundle (fin du fetch on-demand des gitlinks anciens, « not our ref ») et `submodule update --no-fetch` (les sous-modules sont déjà posés au bon commit par les bundles). Fix du FAIL `checkout-branch` du harness fresh-install depuis que les SHA de sous-modules locaux ne sont pas poussés sur GitHub ; validé en VM (run 20261130 : 22 PASS / 0 FAIL sur le main local).
+
 ## [0.89.25] - 30 novembre 2026
 
 ### ⚡ Pointeurs sous-modules : HUB_base 3.122.0 + HUBsocle 2.43.0

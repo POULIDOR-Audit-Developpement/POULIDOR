@@ -244,10 +244,18 @@ EOS
 set -eu
 export GIT_TERMINAL_PROMPT=0
 m="$HOME/POULIDOR"
-git -C "$m" fetch -q "$2" "$1"
+# --no-recurse-submodules : le bundle ne concerne que le méta ; le fetch
+# on-demand des gitlinks anciens de l'historique méta tenterait des fetch par
+# SHA direct dans les sous-modules — GitHub répond « not our ref » aux SHA
+# locaux non poussés, et l'erreur fatale tue le push (cf. run 20261130).
+git -C "$m" fetch --no-recurse-submodules -q "$2" "$1"
 git -C "$m" checkout -B "$1" FETCH_HEAD
 git -C "$m" submodule init
-git -C "$m" submodule update --init --recursive
+# Les sous-modules ont déjà été posés au commit requis par l'étape 4 (bundles
+# SSH) : --no-fetch impose le mode local-only. Sans lui, submodule update
+# refetch par SHA direct et meurt sur « not our ref » pour tout SHA local non
+# poussé sur GitHub ; s'il manque réellement un objet, l'échec reste explicite.
+git -C "$m" submodule update --init --recursive --no-fetch
 # Les sous-modules viennent d'être posés depuis le dossier de bundles (détruit
 # en fin d'appel) : leurs remote.origin.url y pointent encore. .gitmodules
 # porte les vraies URLs — sync les réécrit depuis lui, dans la VM seulement.
