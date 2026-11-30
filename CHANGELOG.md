@@ -1,3 +1,8 @@
+## [0.89.27] - 30 novembre 2026
+
+### ⚡ Skill vm-lab : pièges du labo du 30/11 + Recette 2bis
+- **`vm-lab` (`.opencode/skills/vm-lab/SKILL.md`)** : cinq pièges capitalisés issus de la validation SSE en labo (groupe docker effectif seulement à la nouvelle session SSH, `hubctl socle build` avant `make sync-env`, slash final sur les collections de l'API Hub, injection via `vm-lab.sh inject` + `wc -c`, piège bash `grep -c … || echo 0`) et Recette 2bis — flux complet éprouvé d'installation parc + app de test dans le labo (séquencement + profile.json minimal).
+
 ## [0.89.26] - 30 novembre 2026
 
 ### ⚡ Pointeur HUBsocle 2.43.1 + fix harness vm_push_branch

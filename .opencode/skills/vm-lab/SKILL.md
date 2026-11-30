@@ -48,6 +48,36 @@ scripts/lib/vm-lab.sh destroy repro-<bug>         # quand fini — note le résu
 
 Après un reboot de l'hôte : `start <nom>` relance la VM existante.
 
+#### Recette 2bis — Installer le parc + une app de test dans le labo (flux complet éprouvé)
+
+Le séquencement compte (chaque étape prépare la suivante) et les étapes Docker
+exigent des **sessions SSH fraîches** (cf. pièges infra) :
+
+```bash
+cd ~/POULIDOR
+printf '\n\n\n\n\n\n\n\n' | sudo ./install.sh              # 1. install (prompts pipés)
+cd HUB_base
+(grep -q "10.0.2.0/24" .env || sed -i 's/^APP_WHITELIST_NETWORKS=\(.*\)/APP_WHITELIST_NETWORKS=10.0.2.0\/24,\1/' .env)
+sudo docker compose up -d hub-api                          # 2. whitelist subnet SLIRP + recreate (pas restart)
+cd ~/POULIDOR && ./hubctl socle build                      # 3. AVANT toute app : image socle locale alignée à VERSION
+bash scripts/create_app.sh testapp                         # 4. créer l'app
+cd APPS/testapp && python3 INITIALISE.py --profile profile.json --yes
+make sync-env && make up                                   # 5. sync ports + démarrage (requiert 3.)
+# puis : santé Hub + santé app (curl …/api/health) + approve via API admin
+```
+
+Profile.json minimal pour l'INITIALISE (hub host = l'IP SLIRP de la VM) :
+
+```json
+{"format_version": "1.0",
+ "app": {"slug": "testapp", "name": "Test App", "description": "App de test labo"},
+ "client": {"name": "POULIDOR Test", "contact_name": "…", "contact_email": "test@local.lan"},
+ "license": {"quote_number": "TEST-…", "quote_date": "…", "notice_year": "…"},
+ "hub": {"host": "10.0.2.15", "api_port": 8000, "frontend_port": 80},
+ "ports": {"api": 9045, "frontend": 4250},
+ "options": {"clean_demo": true, "tailwind": false}}
+```
+
 ### Recette 3 — Simuler un serveur client réel (diagnostic support)
 
 ```bash
@@ -81,6 +111,16 @@ Puis diagnostic libre : santé (`curl localhost:8000/api/health`), apps du clien
 | `install.sh`/`hubctl init` prompts | réponses par défaut pipées (`printf '\n\n\n\n'`) |
 | Runs longs tués par le timeout du lanceur | `setsid nohup … < /dev/null &` + polling du rapport |
 | Run massif (benchmark/injection/restore) lancé d'emblée → échoue en pleine exécution sur une erreur de workflow | Run réduit d'abord (petit nombre : 5 items / 1 table / 1 itération) pour valider le workflow, puis montée au volume cible (règle 6) |
+
+## Pièges capitalisés (validation SSE en labo, 30 novembre 2026)
+
+| Piège | Parade |
+|---|---|
+| `permission denied` sur `docker.sock` au `make up` d'une app, alors que `install.sh` vient d'ajouter l'utilisateur au groupe docker | l'adhésion au groupe ne prend effet qu'à la **nouvelle session SSH** — rejouer les étapes Docker via des sessions `vm-lab.sh ssh` fraîches (le harness fresh-install y échappe : 1 session par check) |
+| `make up` d'une app échoue sur « Alignement socle requis » (`sync-env` Error 1) | l'image socle locale n'est pas construite : `./hubctl socle build` **AVANT** `make sync-env` (le harness le fait au check `socle-build`) |
+| `POST /api/users` → 307 avec réponse vide (curl silencieux : l'erreur passe inaperçue et le user de test n'existe jamais) | slash final obligatoire sur les collections de l'API Hub (`/api/users/`, `/api/apps/`…, même convention que la découverte #9 du harness) + `-L` sur curl ; afficher le code HTTP (`-w '%{http_code}'`) pour toute commande dont on déroule une assertion |
+| Fichier injecté dans la VM **vide** (0 octet) via `vm-lab.sh ssh 'cat > f' < f` — le stdin ssh peut se perdre | utiliser la commande officielle `vm-lab.sh inject <nom> <src> <dst>`, puis vérifier `wc -c` côté VM avant de lancer le script |
+| `X=$(grep -c … \|\| echo 0)` produit `0\n0` (grep affiche déjà le compte, `echo 0` s'exécute aussi car grep rend non-zéro à 0 match) → `[ "$X" = "0" ]` meurt sur « integer expression expected » et transforme un résultat vert en FAIL | capturer sans fallback : `X=$(grep -c … 2>/dev/null); X=${X:-0}` — et avant de conclure à un problème produit, relire la valeur affichée (un « 0 » dans la valeur = assertion probablement verte) |
 
 ## Limites actuelles
 
