@@ -1,3 +1,9 @@
+## [0.89.25] - 30 novembre 2026
+
+### ⚡ Pointeurs sous-modules : HUB_base 3.122.0 + HUBsocle 2.43.0
+- **HUB_base → 3.122.0** : refonte flux SSE — suppression à la source de la télémétrie (audit_updated, active_users_changed, stats_updated, snapshot_*, profiles_updated, users_updated), ciblage serveur des événements personnels (force_logout, user_permissions_changed, user_tags_changed, backup_*, errors_acknowledged), fan-out admins (send_to_admins), assainissement du payload apps_updated, purge front 6 handlers morts + fin du refresh token global, doc contractuelle INTEGRATION.md.
+- **HUBsocle → 2.43.0** : fin du refresh token global à l'approbation d'app (re-connexion SSE générale) + mémoïsation de la value du AuthContext (fin des re-renders en cascade).
+
 ## [0.89.24] - 30 novembre 2026
 
 ### ⚡ Pointeur HUB_base 3.121.0 — grisage des apps offline sur le portail Mes Applications
