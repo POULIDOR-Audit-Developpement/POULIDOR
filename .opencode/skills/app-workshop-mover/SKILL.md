@@ -12,10 +12,12 @@ sans déplacer les fichiers. L'app de production `APPS/X` reste **en place**
 (jamais supprimée) pendant qu'un 2e projet docker compose nommé `X-ws`
 tourne avec un clone de sa DB.
 
-- **[→] Mettre en atelier** : `./hubctl atelier X` clone la DB de prod (`X-postgres-data`
+- **[→] Mettre en atelier** : `./hubctl atelier X` (X = nom de dossier **ou** slug
+  prod) — sans `--solo`, monte la **bulle groupée** de X (deps + consommateurs,
+  cf. « Atelier groupé »). Chaque app montée clone sa DB de prod (`X-postgres-data`
   → `X-ws-postgres-data`), alloue 2 ports libres (API `[10000-10499]`, frontend
-  `[5200-5699]`) + un subnet `/24` dédié (pool `198.51.100.0/24`..`198.51.100.10/24`),
-  écrit `APPS/X/.workshop.env`, démarre le projet `X-ws`.
+  `[5200-5699]`) + un subnet `/24` dédié (pool `10.210.0.0/24` ×64), écrit
+  `APPS/X/.workshop.env`, démarre le projet `X-ws`.
 - **[↻] MAJ de l'atelier** : `./hubctl atelier X --maj [--ref R]` — teste une montée
   de version sur le clone (git fetch + checkout + rebuild `-ws`, migrations
   rejouées au boot).
@@ -24,10 +26,12 @@ tourne avec un clone de sa DB.
 - **[×] Supprimer l'atelier** : re-`./hubctl atelier X` (menu 4 choix) → choix 3 —
   `docker compose -p X-ws down -v` + garde anti-zombie + suppression de `.workshop.env`
   + purge de la fiche Hub `{slug}-ws` (best-effort — cf. « Action [×] » plus bas).
+  Racine d'un groupe → fermeture groupée des satellites montés (cf. « Atelier groupé »).
 - **[××] Fermer TOUS les ateliers** : `./hubctl atelier --close-all [--yes]` —
   récapitulatif des ateliers actifs, confirmation globale unique, puis suppression
   de chacun via `_remove_workshop` (rc 0 = ok, 1 = échecs partiels, 2 = refus sans
-  `--yes` en non-interactif).
+  `--yes` en non-interactif) ; sur succès complet, purge du manifeste des groupes
+  (`APPS/.workshop-groups.json`).
 
 **Règle d'or** : la prod `APPS/X` n'est jamais supprimée, et sa DB
 (`X-postgres-data`) jamais touchée. Le code de l'atelier vit dans le même dossier
@@ -55,6 +59,7 @@ subnet diffèrent.
 | Fonctionnalité | Statut | Commande réelle |
 |---|---|---|
 | Mettre en atelier (clone DB) | ✅ Implémenté | `./hubctl atelier X` |
+| Atelier groupé (bulle par dépendances) | ✅ Implémenté | `./hubctl atelier X` (auto) / `--solo` |
 | MAJ de l'atelier (test montée de version) | ✅ Implémenté | `./hubctl atelier X --maj [--ref R]` |
 | Déploiement atelier → prod (`ship`) | ✅ Implémenté | `./hubctl atelier X --prod` |
 | Supprimer l'atelier | ✅ Implémenté (menu) | `./hubctl atelier X` → choix 3 |
@@ -83,14 +88,18 @@ subnet diffèrent.
 
 ## Action `[→]` Mettre en atelier
 
-Implémentée par `_create_workshop` (`actions.py`), appelée via
-`action_atelier` quand `APPS/X/.workshop.env` est absent (et sans flags).
+Implémentée par `_create_workshop` (`actions.py`), appelée une fois par app via
+`action_atelier` quand `APPS/X/.workshop.env` est absent (et sans flags) : le
+chemin par défaut est la **bulle groupée** (`_atelier_group_mount`, cf. « Atelier
+groupé » ci-dessous) ; `--solo` = appel direct mono-app, historique.
 
 ```
 1. CHECK    Docker + Hub + APPS/X existe
 2. PORTS    Alloue API_PORT dans [10000-10499], FRONTEND_PORT dans [5200-5699]
-3. SUBNET   Alloue le 1er /24 libre du pool [198.51.100.0/24 .. 198.51.100.10/24]
-            (overlap vérifié contre les réseaux docker existants + ateliers).
+3. SUBNET   Alloue le 1er /24 libre du pool 10.210.0.0/24 ×64
+            (_WS_SUBNET_BASE="10.210", _WS_SUBNET_COUNT=64 → 10.210.0.0/24 …
+            10.210.63.0/24) — overlap vérifié contre les réseaux docker
+            existants + ateliers.
             FAIL-HARD : docker injoignable ou pool épuisé → création REFUSÉE
             (plus de repli sur le subnet prod)
 4. ENV      Écrit APPS/X/.workshop.env : APP_SLUG, API_PORT, FRONTEND_PORT,
@@ -204,6 +213,84 @@ recréer l'atelier pour en bénéficier. Si le compose de l'app n'utilise pas
 `APP_SUBNET` (apps legacy), le réseau atelier reçoit un subnet dynamique Docker
 (non contrôlé) — warning affiché à la création, migration template recommandée.
 
+## Atelier groupé (« bulle ws » — hubctl ≥ 0.28.0)
+
+Sans `--solo`, la création `./hubctl atelier X` ne monte plus l'app seule mais sa
+**bulle** : ses dépendances **ET** ses consommateurs (les apps qui l'appellent),
+de façon **transitive** (les deps des deps, les consommateurs des consommateurs).
+La bulle est calculée offline par **lecture disque** des `depends.yaml` (racine ou
+variante `backend/`) — `hubctl_cli/dependencies.py`, DFS non orienté + anti-cycle.
+Pourquoi : depuis l'isolation M2M **AN-2** (10/09/2026), un atelier ne voit que les
+ateliers — une app en atelier **seule** ne peut plus joindre ses deps prod (cf.
+skill `app-dependencies`, § « Dépendances et atelier »).
+
+| Élément | Comportement |
+|---|---|
+| Cible `X` | nom de dossier `APPS/X` **ou** slug prod (`APP_SLUG` du `.env`) — dossier exact prioritaire ; slug ambigu (>1 dossier) → **refus explicite** listant les dossiers, jamais de choix « premier trié » |
+| État de la bulle | membres ayant déjà un `.workshop.env` → **réutilisés** tels quels (jamais touchés) ; les autres → à monter via `_create_workshop` inchangée |
+| Garde capacité | **avant tout montage** : N ports API libres `[10000-10499]` + N ports FE `[5200-5699]` + N subnets libres (pool `10.210.0.0/24` ×64) ; état docker inconnu → refus (jamais d'allocation à l'aveugle) ; insuffisant → refus, rien de monté |
+| Confirmation | récap O/N : déps directes / consommateurs / à monter / réutilisées / warnings (deps fantômes exclues, slugs ambigus) + coût (« N clones DB, builds jusqu'à 600 s/app ») |
+| Échec en série | premier échec de création → rollback (ordre inverse) des **seuls** ateliers montés par cette opération ; réutilisées conservées |
+| Manifeste | succès complet → écriture de `APPS/.workshop-groups.json` (ci-dessous) ; jamais en `--dry-run` |
+
+```bash
+./hubctl atelier X                    # bulle groupée : récap puis « Monter le groupe ? [o/N] »
+./hubctl atelier salarie              # X = slug prod aussi (résolu vers son dossier, ex. app-dep-v3)
+./hubctl atelier X --solo             # ancien comportement : app seule, sans bulle
+./hubctl atelier X --yes              # confirme sans prompt ; hors TTY sans --yes → REFUS rc 2
+./hubctl --dry-run atelier X          # plan du groupe seul — --dry-run est GLOBAL (avant le subcommand)
+```
+
+### Manifeste des groupes : `APPS/.workshop-groups.json`
+
+État runtime du parc (même nature que `.workshop.env` : non commité), écrit par
+hubctl uniquement — le Hub le **lit** (vue ateliers), jamais l'inverse :
+
+```json
+{
+  "groups": [
+    {
+      "root": "app-exemple",
+      "created_at": "2026-12-01T10:00:00.123456+00:00",
+      "mounted": ["app-cpta", "app-dep-v3"],
+      "reused": [],
+      "edges": [["app-cpta", "app-exemple"], ["app-exemple", "salarie"]]
+    }
+  ]
+}
+```
+
+- `root`, `mounted`, `reused` = **noms de dossiers** `APPS/` (pas les slugs) ;
+  `edges` = paires de **slugs prod** non orientées (dédupliquées, triées) — la vue
+  ateliers du Hub affiche les liens sans relire les YAML.
+- Manifeste absent/corrompu → aucun groupe connu : le cycle mono-app existant
+  continue de fonctionner, `--close-all` n'en dépend pas.
+
+### Fermeture groupée
+
+| Geste | Effet |
+|---|---|
+| Supprimer la **racine** (menu choix 3) | ferme chaque app `mounted` du groupe via `_remove_workshop` (idempotent : app déjà fermée → skip) ; les `reused` sont **conservées** + warning « laissées ouvertes » ; puis le groupe sort du manifeste |
+| `./hubctl atelier X --prod` (racine) | ship réussi → referme le groupe monté (même bilan manifeste, après l'atelier racine) |
+| Supprimer un **satellite** seul | simple detach : le dossier sort du manifeste (`mounted`/`reused`), le reste du groupe vit |
+| `./hubctl atelier --close-all` | ferme tout, puis **purge le manifeste** si tout est fermé (rc 0) — l'épuisette de secours, ne dépend pas du manifeste |
+
+Échec partiel à la fermeture : les apps réellement fermées sortent du groupe, les
+autres y restent → rc 1 + bilan explicite ; le groupe reste closable en relançant.
+
+**Codes retour du chemin création-groupe** (`atelier X`, atelier inexistant, sans
+`--solo/--maj/--prod`) : `0` = monté / annulé par l'utilisateur / dry-run ; `1` =
+échec (rollback partiel effectué) ; `2` = **refusé** — capacité insuffisante ou
+confirmation hors TTY sans `--yes`, rien de monté. Le slug ambigu/inconnu est
+lui aussi refusé avant toute action : rc 2 côté `_atelier_group_mount`, message
++ sortie 0 quand la résolution amont du CLI (`_resolve_atelier_target`)
+l'intercepte. Les autres chemins (menu, `--solo`, `--maj`, `--prod`) gardent le
+comportement historique (exit 0).
+
+**Règle d'or inchangée** : la prod n'est jamais touchée, et `down -v` reste le seul
+usage légitime de destruction de volume — dans `_remove_workshop` uniquement, que
+la suppression mono-app, la fermeture de groupe et `--close-all` empruntent toutes.
+
 ## Pilotage UI (HUB_base ≥ 3.38.0)
 
 Les 4 opérations du cycle (créer / mettre à jour / déployer / supprimer) sont
@@ -253,14 +340,15 @@ le dépôt git »** dans la vue Santé (admin), ou `POST /api/apps/{slug}/git-co
 | Override atelier | `APPS/X/.workshop.env` (généré par `hubctl atelier`) |
 | Projet docker compose atelier | `X-ws` (via `-p X-ws`) |
 | Slug atelier | `{slug}-ws` |
-| Subnet atelier | 1er `/24` libre du pool `198.51.100.0/24`..`198.51.100.10/24` (clé `APP_SUBNET`, overlap-check) ; fail-hard si pool épuisé ou docker injoignable |
+| Subnet atelier | 1er `/24` libre du pool `10.210.0.0/24` ×64 (`_WS_SUBNET_BASE="10.210"`, `_WS_SUBNET_COUNT=64` — clé `APP_SUBNET`, overlap-check) ; fail-hard si pool épuisé ou docker injoignable |
 | Volume DB prod | `X-postgres-data` |
 | Volume DB atelier | `X-ws-postgres-data` |
 | Ports atelier | API `[10000-10499]`, frontend `[5200-5699]` |
 | Ref testé en atelier | `WS_REF` + `WS_COMMIT` dans `.workshop.env` (lignes d'état du menu et garde-fous `--prod`) |
 | Marqueur atelier actif | `APPS/X/.workshop.env` existe |
+| Manifeste des groupes atelier | `APPS/.workshop-groups.json` (écrit par hubctl, lu en lecture seule par la vue ateliers du Hub — cf. « Atelier groupé ») |
 | Health endpoint | `http://localhost:{API_PORT}/api/health` |
-| Code hubctl | `hubctl_src/hubctl_cli/actions.py::_create_workshop`, `_update_workshop`, `_ship_workshop`, `_remove_workshop`, `action_atelier` |
+| Code hubctl | `hubctl_src/hubctl_cli/actions.py::_create_workshop`, `_update_workshop`, `_ship_workshop`, `_remove_workshop`, `action_atelier`, `_atelier_group_mount`, `_close_group`, `_after_remove_bookkeeping` ; bulle : `hubctl_cli/dependencies.py` ; manifeste : `hubctl_cli/ws_groups.py` |
 
 ### Variables `.workshop.env` (8 clés max)
 
@@ -279,10 +367,14 @@ Fichier optionnel `APPS/X/.workshop.overrides.env` (dotenv, **committé par l'ap
 ### Commandes
 
 ```bash
-./hubctl atelier X                  # [→] créer l'atelier (si .workshop.env absent)
-                                    # menu 4 choix si présent : maj / prod / supprimer / annuler
+./hubctl atelier X                  # [→] créer l'atelier — X = nom de dossier APPS/ OU slug prod
+                                    # (sans --solo : bulle groupée deps + consommateurs, confirmation O/N)
+./hubctl atelier X --solo           # [→] ancien montage mono-app (sans la bulle)
+./hubctl atelier X --yes            # confirmer le montage du groupe sans prompt
+                                    # (script/CI : hors TTY sans --yes = refus rc 2)
 ./hubctl atelier X --maj [--ref R]  # MAJ atelier : git fetch + checkout origin/main (ou R) + rebuild -ws
 ./hubctl atelier X --prod           # déployer origin/main validé en prod + supprimer l'atelier
+                                    # (racine d'un groupe → referme le groupe monté)
 ./hubctl atelier --close-all      # fermer TOUS les ateliers actifs (confirmation globale O/N)
 ./hubctl atelier --close-all --yes # idem, sans confirmation (scriptable ; rc 1 = échecs partiels)
 ./hubctl --dry-run atelier X --maj  # simuler — --dry-run est GLOBAL (avant le subcommand)
@@ -310,11 +402,14 @@ docker run --rm -v X-postgres-data:/from:ro -v X-ws-postgres-data:/to alpine cp 
 
 ### Point d'entrée
 
-`hubctl_src/hubctl_cli/__main__.py:52` déclare le subparser :
+`hubctl_src/hubctl_cli/__main__.py:125` déclare le subparser :
 ```python
 atelier_parser = sub.add_parser("atelier", help="Creer, mettre a jour, deployer en prod ou supprimer l'atelier d'une app")
-atelier_parser.add_argument("app", help="Slug de l'app")
-# groupe mutuellement exclusif : --maj / --prod ; + --ref REF (avec --maj seulement)
+atelier_parser.add_argument("app", nargs="?", default=None,
+                            help="Slug de l'app (omettre avec --close-all)")
+# groupe mutuellement exclusif : --maj / --prod / --close-all / --serve
+# + --ref REF (avec --maj seulement), --solo (montage mono-app historique)
+# et --yes (sans confirmation : montage/fermeture de groupe, --close-all)
 # --dry-run est un flag GLOBAL du parser principal (pas du subparser atelier)
 ```
 
@@ -328,9 +423,10 @@ atelier_parser.add_argument("app", help="Slug de l'app")
 - Git (cycle maj/ship) : `_ws_git_state`, `_ws_resolve_ref`, `_ws_git_restore`
 - `_create_workshop(console, app_slug, *, dry_run=False) -> bool`
 - `_update_workshop(console, app_slug, ref="main", *, dry_run=False) -> bool`
-- `_ship_workshop(console, app_slug, *, dry_run=False) -> bool`
+- `_ship_workshop(console, app_slug, *, dry_run=False, oui=False) -> bool`
 - `_remove_workshop(console, app_slug, *, dry_run=False) -> bool`
-- `action_atelier(console, app_slug, *, dry_run=False, maj=False, prod=False, ref=None) -> None` : dispatch flags → création → menu 4 choix
+- `action_atelier(console, app_slug, *, dry_run=False, maj=False, prod=False, ref=None, solo=False, oui=False) -> int | None` : dispatch flags → création **groupée** (bulle, rc 0/1/2) ou mono-app (`--solo`) → menu 4 choix
+- Atelier groupé : `dependencies.py` (graphe disque, `resolve_group` = bulle 2 directions), `ws_groups.py` (manifeste `.workshop-groups.json`), et dans `actions.py` : `_resolve_atelier_target` (dossier ou slug), `_ws_group_capacity_check`, `_atelier_group_mount`, `_close_group`, `_after_remove_bookkeeping`
 
 > Les numéros de ligne sont volontairement omis : ils dérivent à chaque évolution
 > d'`actions.py`. Localiser par nom de fonction (`grep -n "^def _create_workshop"`).
