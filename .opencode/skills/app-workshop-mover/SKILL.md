@@ -375,10 +375,18 @@ Fichier optionnel `APPS/X/.workshop.overrides.env` (dotenv, **committé par l'ap
 ./hubctl atelier X --maj [--ref R]  # MAJ atelier : git fetch + checkout origin/main (ou R) + rebuild -ws
 ./hubctl atelier X --prod           # déployer origin/main validé en prod + supprimer l'atelier
                                     # (racine d'un groupe → referme le groupe monté)
+./hubctl atelier X --prod --yes     # script/CI sur la RACINE d'un groupe : --yes requis, sinon
+                                    # la fermeture groupée est REFUSÉE (ship OK, satellites
+                                    # laissés ouverts — reclosables via choix 3 / --close-all)
 ./hubctl atelier --close-all      # fermer TOUS les ateliers actifs (confirmation globale O/N)
 ./hubctl atelier --close-all --yes # idem, sans confirmation (scriptable ; rc 1 = échecs partiels)
 ./hubctl --dry-run atelier X --maj  # simuler — --dry-run est GLOBAL (avant le subcommand)
 ```
+
+> **Noms de dossiers uniquement** pour `--solo`, `--maj` et `--prod` : ces chemins
+> historiques n'acceptent que le nom de dossier `APPS/X` — la résolution par slug
+> prod (`APP_SLUG`) est réservée au chemin création groupe (`./hubctl atelier X`
+> sans flag, cf. « Atelier groupé »).
 
 ### Commandes Docker brutes (debug)
 
@@ -402,7 +410,7 @@ docker run --rm -v X-postgres-data:/from:ro -v X-ws-postgres-data:/to alpine cp 
 
 ### Point d'entrée
 
-`hubctl_src/hubctl_cli/__main__.py:125` déclare le subparser :
+`hubctl_src/hubctl_cli/__main__.py` — le subparser `atelier` déclare :
 ```python
 atelier_parser = sub.add_parser("atelier", help="Creer, mettre a jour, deployer en prod ou supprimer l'atelier d'une app")
 atelier_parser.add_argument("app", nargs="?", default=None,
