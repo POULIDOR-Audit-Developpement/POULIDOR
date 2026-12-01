@@ -1,3 +1,12 @@
+## [0.90.0] - 1 décembre 2026
+
+### ⚡ Atelier groupé par dépendances — la bulle ws (deps + consommateurs) traverse hubctl, HUB_base et le template
+- **hubctl → 0.28.0** : atelier groupé — `./hubctl atelier X` monte la bulle transitive 2 directions lue sur disque (`depends.yaml` racine ou `backend/`) : dépendances ET consommateurs (`dependencies.py`), manifeste des groupes `APPS/.workshop-groups.json` (`ws_groups.py`), garde de capacité avant tout montage, rollback partiel au premier échec, fermeture groupée pilotée par le manifeste (racine, `--prod`, `--close-all`), `_resolve_atelier_target` dossier+slug, `--solo` pour l'ancien montage mono-app, rc de refus propagé jusqu'à l'exit process ; suite **1120 passed, 7 skipped** (7 failed = baseline préexistante). Détail : CHANGELOG hubctl 0.28.0.
+- **HUB_base → 3.123.0** : graphe des dépendances prod-only (filtre `is_workshop` + suffixe `-ws`), purge cascade `AppDependency` dans `delete_app_cascade`, `GET /api/admin/atelier` enrichi (`groups`/`warnings`/`missing_deps` lus depuis le manifeste hubctl, jamais 500), front bloc « Ateliers groupés » + badge missing_deps, cache-busting `?v=` resynchronisé. Détail : CHANGELOG HUB_base 3.123.0.
+- **HUBapp_TEMPLATE_base → 2.40.5** : skill `app-dependencies` — section « Dépendances et atelier » alignée sur l'isolation M2M AN-2 et le montage groupé automatique (documentation seule). Détail : CHANGELOG template 2.40.5.
+- **Skills parc** : `app-workshop-mover` (méta, § « Atelier groupé » : cycle complet, manifeste, fermeture groupée) et `app-dependencies` (template) mis à jour.
+- Pointeurs : HUB_base 3.123.0, hubctl 0.28.0, HUBapp_TEMPLATE_base 2.40.5 (atelier groupé par dépendances — bulle ws)
+
 ## [0.89.28] - 1 décembre 2026
 
 ### ⚡ Pointeur HUB_base 3.122.1 — contraste des badges « apps concernées »
