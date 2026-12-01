@@ -1,3 +1,10 @@
+## [0.90.1] - 1 décembre 2026
+
+### ⚡ Pointeurs + bulle d'atelier = contacts directs
+- Pointeur hubctl **0.28.1** : la bulle d'un atelier groupé se limite aux contacts directs de l'app (déps directes + consommateurs directs, sans expansion transitive — la bulle transitive de l'app centrale de l'inventaire montait 25 ateliers).
+- Pointeur HUBapp_TEMPLATE_base **2.40.6** : doc skill app-dependencies alignée.
+- Doc skill parc `app-workshop-mover` : § Atelier groupé aligné (contacts directs, voisinage à 1 saut).
+
 ## [0.90.0] - 1 décembre 2026
 
 ### ⚡ Atelier groupé par dépendances — la bulle ws (deps + consommateurs) traverse hubctl, HUB_base et le template
