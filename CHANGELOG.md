@@ -1,3 +1,8 @@
+## [0.89.28] - 1 décembre 2026
+
+### ⚡ Pointeur HUB_base 3.122.1 — contraste des badges « apps concernées »
+- **HUB_base → 3.122.1** : les badges d'applications ciblées des Préférences (table Groupes, modales Groupe/Catégorie/Utilisateur) rendaient un texte blanc sur fond blanc — `.badge` Bootstrap impose `color:#fff` et `bg-white` est `!important`. Retrait de `bg-white` sur les 3 sites de rendu et couple fond+texte theme-aware (`--bs-secondary-bg`/`--bs-body-color`) porté par `.pref-grp-app`. Détail : CHANGELOG HUB_base 3.122.1.
+
 ## [0.89.27] - 30 novembre 2026
 
 ### ⚡ Skill vm-lab : pièges du labo du 30/11 + Recette 2bis
