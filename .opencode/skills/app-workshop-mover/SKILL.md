@@ -216,10 +216,12 @@ recréer l'atelier pour en bénéficier. Si le compose de l'app n'utilise pas
 ## Atelier groupé (« bulle ws » — hubctl ≥ 0.28.0)
 
 Sans `--solo`, la création `./hubctl atelier X` ne monte plus l'app seule mais sa
-**bulle** : ses dépendances **ET** ses consommateurs (les apps qui l'appellent),
-de façon **transitive** (les deps des deps, les consommateurs des consommateurs).
-La bulle est calculée offline par **lecture disque** des `depends.yaml` (racine ou
-variante `backend/`) — `hubctl_cli/dependencies.py`, DFS non orienté + anti-cycle.
+**bulle des contacts directs** : ses dépendances directes **ET** ses consommateurs
+directs (les apps qui l'appellent) — **sans expansion transitive** (directive du
+01/12/2026 : sur ce parc, la bulle transitive de l'app centrale de l'inventaire
+montait 25 ateliers ; ses contacts directs n'en montent que 4). La bulle est
+calculée offline par **lecture disque** des `depends.yaml` (racine ou variante
+`backend/`) — `hubctl_cli/dependencies.py`, voisinage à 1 saut.
 Pourquoi : depuis l'isolation M2M **AN-2** (10/09/2026), un atelier ne voit que les
 ateliers — une app en atelier **seule** ne peut plus joindre ses deps prod (cf.
 skill `app-dependencies`, § « Dépendances et atelier »).
@@ -434,7 +436,7 @@ atelier_parser.add_argument("app", nargs="?", default=None,
 - `_ship_workshop(console, app_slug, *, dry_run=False, oui=False) -> bool`
 - `_remove_workshop(console, app_slug, *, dry_run=False) -> bool`
 - `action_atelier(console, app_slug, *, dry_run=False, maj=False, prod=False, ref=None, solo=False, oui=False) -> int | None` : dispatch flags → création **groupée** (bulle, rc 0/1/2) ou mono-app (`--solo`) → menu 4 choix
-- Atelier groupé : `dependencies.py` (graphe disque, `resolve_group` = bulle 2 directions), `ws_groups.py` (manifeste `.workshop-groups.json`), et dans `actions.py` : `_resolve_atelier_target` (dossier ou slug), `_ws_group_capacity_check`, `_atelier_group_mount`, `_close_group`, `_after_remove_bookkeeping`
+- Atelier groupé : `dependencies.py` (graphe disque, `resolve_group` = contacts directs (1 saut)), `ws_groups.py` (manifeste `.workshop-groups.json`), et dans `actions.py` : `_resolve_atelier_target` (dossier ou slug), `_ws_group_capacity_check`, `_atelier_group_mount`, `_close_group`, `_after_remove_bookkeeping`
 
 > Les numéros de ligne sont volontairement omis : ils dérivent à chaque évolution
 > d'`actions.py`. Localiser par nom de fonction (`grep -n "^def _create_workshop"`).
