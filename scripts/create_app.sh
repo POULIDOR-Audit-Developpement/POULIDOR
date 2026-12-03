@@ -34,10 +34,17 @@ Backend python (défaut) : copie le template HUBapp_TEMPLATE_base dans APPS/<slu
 Backend rust : génère l'app par le générateur v2 (HUBsocle/INITIALISE.py)
   (git init + commit 0.1.0, ports détectés libres).
   Slug : lettres minuscules, chiffres, tirets (pas de _).
-  --name "Nom affiché" : réservé à ce backend ; défaut = le slug humanisé
-  (ex. mon-app → Mon App).
+  --name "Nom affiché" : réservé à ce backend, valeur non vide obligatoire ;
+  défaut = le slug humanisé (ex. mon-app → Mon App).
 EOF
   exit "${1:-1}"
+}
+
+# --name fourni sans valeur valable (absente, vide ou commençant par -) :
+# jamais avalé en silence — message + usage, exit 1, avant tout effet de bord.
+reject_name() { # reject_name <valeur reçue>
+  echo "❌ --name doit être suivi d'un nom affiché non vide, ne commençant pas par - (reçu : '$1')."
+  usage
 }
 
 # Nom affiché par défaut d'un slug : mon-app → Mon App
@@ -53,6 +60,7 @@ humanize_slug() {
 # ── Arguments ────────────────────────────────────────────────────────────────
 BACKEND="python"
 DISPLAY_NAME=""
+NAME_SET=0          # --name fourni, à distinguer de sa valeur ("" ≠ absent)
 POSITIONALS=()
 
 while [ $# -gt 0 ]; do
@@ -70,11 +78,19 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --name)
-      [ $# -ge 2 ] || usage
+      NAME_SET=1
+      [ $# -ge 2 ] || reject_name ""
+      case "$2" in
+        ''|-*) reject_name "$2" ;;
+      esac
       DISPLAY_NAME="$2"
       shift 2
       ;;
     --name=*)
+      NAME_SET=1
+      case "${1#--name=}" in
+        ''|-*) reject_name "${1#--name=}" ;;
+      esac
       DISPLAY_NAME="${1#--name=}"
       shift
       ;;
@@ -102,8 +118,8 @@ esac
 APP_NAME="${POSITIONALS[0]}"
 
 # --name n'a de sens que pour le générateur v2 : côté Python, le nom se saisit
-# dans INITIALISE.py. Jamais d'option avalée en silence.
-if [ -n "$DISPLAY_NAME" ] && [ "$BACKEND" != "rust" ]; then
+# dans INITIALISE.py. « Option fournie » est testé à part de sa valeur.
+if [ "$NAME_SET" -eq 1 ] && [ "$BACKEND" != "rust" ]; then
   echo "❌ --name est réservé au backend Rust (--backend rust) : pour le backend Python, le nom se saisit dans INITIALISE.py."
   usage
 fi
@@ -134,7 +150,9 @@ if [ "$BACKEND" = "rust" ]; then
     exit 1
   fi
 
-  if [ -z "$DISPLAY_NAME" ]; then
+  # Pas de --name : nom affiché par défaut = slug humanisé. (Une valeur vide a
+  # déjà été refusée à l'analyse des arguments : jamais remplacée en silence.)
+  if [ "$NAME_SET" -eq 0 ]; then
     DISPLAY_NAME="$(humanize_slug "$APP_NAME")"
   fi
 

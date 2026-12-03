@@ -22,6 +22,9 @@
 #   1bis --backend python explicite · 2bis nom par défaut humanisé (mon-app → Mon App)
 #   11 --name sans --backend rust (jamais avalé)
 #   12 option inconnue · 13 zéro/deux positionnels · 14 garde-fous du chemin Rust
+# Revue de branche (M3) — une option fournie n'est jamais avalée :
+#   18 --name "" (python) · 19 --name vide (rust, --name=) · 20 --name sans valeur
+#   21 --backend vide / --backend= / sans valeur
 #
 # Lancement : bash scripts/tests/test_create_app.sh
 # Fixture : faux méta-repo en dossier temporaire (<TMP>/meta) avec le script
@@ -321,6 +324,96 @@ set -e
 grep -q "python3" <<< "$OUT" || fail "$DESC : le message ne nomme pas python3."$'\n'"$OUT"
 expect_no_side_effect foo
 pass "cas 14b — --backend rust sans python3 : exit 1, message explicite, rien d'autre"
+
+# ── Cas 18-21 (revue M3) : option fournie sans valeur valable ────────────────
+# Anti-objectif « rien n'est avalé en silence » : une option fournie est
+# distinguée de sa valeur (--name "" ≠ option absente) et refusée avant tout
+# effet de bord — ni copie de template, ni appel au générateur v2.
+
+# expect_name_error : refus explicite (le message d'erreur lui-même nomme --name,
+# pas seulement la ligne d'usage).
+expect_name_error() { grep -q '^❌ .*--name' <<< "$OUT" || fail "$DESC : pas de message d'erreur nommant --name."$'\n'"$OUT"; }
+
+# Cas 18 : --name vide, chemin Python (défaut) — était avalé en silence.
+DESC="cas 18 : --name \"\" foo (backend Python)"
+reset
+run --name "" foo
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_name_error
+expect_no_side_effect foo
+pass "cas 18 — --name \"\" sans --backend rust : usage, exit 1, aucun APPS/foo créé"
+
+# Cas 19 : --name vide, chemin Rust — était remplacé par le slug humanisé.
+DESC="cas 19 : --backend rust --name \"\" foo"
+reset
+run --backend rust --name "" foo
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_name_error
+expect_no_side_effect foo
+# Forme --name=valeur : même règle.
+DESC="cas 19 : --backend rust --name= foo"
+run --backend rust --name= foo
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_name_error
+expect_no_side_effect foo
+DESC="cas 19 : --name= foo (backend Python)"
+run --name= foo
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_name_error
+expect_no_side_effect foo
+pass "cas 19 — --name vide (forme \"\" ou --name=), python ou rust : usage, exit 1, aucun effet de bord"
+
+# Cas 20 : --name sans valeur (dernier argument), ou suivi d'une option au lieu
+# d'un nom.
+DESC="cas 20 : foo --name (--name en dernier argument)"
+reset
+run foo --name
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_name_error
+expect_no_side_effect foo
+DESC="cas 20 : --backend rust foo --name"
+run --backend rust foo --name
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_name_error
+expect_no_side_effect foo
+DESC="cas 20 : --backend rust --name -x foo (valeur commençant par -)"
+run --backend rust --name -x foo
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_name_error
+expect_no_side_effect foo
+DESC="cas 20 : --backend rust --name=-x foo"
+run --backend rust --name=-x foo
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_name_error
+expect_no_side_effect foo
+pass "cas 20 — --name sans valeur ou suivi d'une option : usage, exit 1, aucun effet de bord"
+
+# Cas 21 : --backend sans valeur ou vide (comportement déjà en place, à couvrir).
+DESC="cas 21 : --backend \"\" foo"
+reset
+run --backend "" foo
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_no_side_effect foo
+DESC="cas 21 : --backend= foo"
+run --backend= foo
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_no_side_effect foo
+DESC="cas 21 : foo --backend (--backend en dernier argument)"
+run foo --backend
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_usage
+expect_no_side_effect foo
+pass "cas 21 — --backend vide, --backend= ou sans valeur : usage, exit 1, aucun effet de bord"
 
 echo ""
 echo "🎉 Tous les tests passent."

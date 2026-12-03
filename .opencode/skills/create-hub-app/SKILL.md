@@ -67,6 +67,7 @@ bash scripts/create_app.sh <slug> [--backend rust] [--name "Nom affiché"]
 | Ensuite | Phase C (`python INITIALISE.py`) | directement Phase D (`make sync-env && make up`) |
 
 Commun aux deux chemins, **avant tout effet de bord** : exactement un argument positionnel (le slug) ; refuse si `APPS/<slug>` existe déjà (exit 1) ; `-h`/`--help` → usage, exit 0 ; toute autre option, backend inconnu ou slug invalide → usage/erreur, exit 1 — **rien n'est jamais avalé en silence**. `--name` n'est accepté qu'avec `--backend rust` (côté Python, le nom se saisit dans `INITIALISE.py`). Test de régression : `scripts/tests/test_create_app.sh`.
+`--name` doit être suivi d'une valeur **non vide**, ne commençant pas par `-` : `--name ""`, `--name=` ou `--name` sans valeur → usage, exit 1, **avant tout effet de bord** (jamais avalé côté Python, jamais remplacé par le slug humanisé côté Rust) ; seul un `--name` absent déclenche le nom par défaut.
 
 **Chemin Python (défaut) — ce que fait le script** (`scripts/create_app.sh`) :
 - Valide le slug (regex `^[a-z][a-z0-9_-]*$`).
