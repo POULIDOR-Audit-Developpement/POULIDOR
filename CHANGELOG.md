@@ -1,3 +1,12 @@
+## [0.92.0] - 3 décembre 2026
+
+### ⚡ Création d'app : « Python ou Rust ? » puis une seule commande — pointeurs template 2.41.0 + HUBsocle 2.45.1
+- `bash scripts/create_app.sh <slug> [--backend rust] [--name "Nom"] [--tool] [--no-init]` : le chemin **Python** lance lui-même `INITIALISE.py` (zéro question, type `business`) ; retour arrière si échec ; overrides `.env` ajoutés après succès ; post-condition sur le certificat (`business` par défaut, `tool` avec `--tool`, sinon « template ≥ 2.41.0 requis ») ; slug unifié et conforme au Hub (`^[a-z][a-z0-9-]*[a-z0-9]$`, min 3, insensible à la locale, les deux backends) ; `--name` sans guillemet double, antislash ni saut de ligne ; copie sans artefacts locaux (`node_modules`, `dist`, `.worktrees`, caches). `--no-init` (Python) : copie seule, pour les modes avancés `--profile`/`--interactive`. Test `scripts/tests/test_create_app.sh` : 50 vérifications, shellcheck propre.
+- Skill parc `create-hub-app` : Phase A = **« Python ou Rust ? »** (défaut Python) — plus de type, fiche client ni ports à choisir ; Phase B = la commande unique ; options avancées en section dédiée. Recette vm-lab et guides (`attention-ajouter-app`, `guide-developpement-template`, `make`, `architecture`, `presentation`, `visualDev`) alignés.
+- Harness fresh-install : `app-create` en une commande, `app-init` = assertions d'état (certificat `business`, `.env`, `INITIALISE.py` auto-supprimé, route de démo retirée du `router.js` — garde-fou de l'écran blanc corrigé en template 2.41.0). `test_flux_complet.sh`, banc et `check-import.sh` adaptés. `apply_license_headers.py` ignore `design-system/` (le DS vendored reste identique à HUBCSS).
+- Pointeur HUBapp_TEMPLATE_base **2.41.0** : **écran blanc du mode clean corrigé** (bug depuis 2.39.1 — toute app Python scaffoldée en mode clean), mode auto `business` (`--tool` en opt-in), certificat échappé, DS vendored intègre (HUBCSS 0.3.8). Pointeur HUBsocle **2.45.1** : coquille v2 conforme HUBCSS, `make up` (HTTPS) et `make lint-classes` opérationnels. Détail : CHANGELOG de chaque composant.
+- Labo VM (`template-audit-3`, Chromium dans la VM, flux SSO réel) : les deux chemins en une commande → app rendue et **stylée HUBCSS** (header, contenu, clair/sombre), contre-épreuve concluante — 46 checks + 2/2 apps au visuel. Harness fresh-install : **23/23**.
+
 ## [0.91.0] - 3 décembre 2026
 
 ### ⚡ Création d'app : un seul point d'entrée par backend (`create_app.sh --backend rust`) — pointeurs template 2.40.7 + HUBsocle 2.45.0
