@@ -2,16 +2,27 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 POULIDOR Audit & Développement (Valérian Poulidor)
 
-# create_app.sh — unique point d'entrée documenté pour créer une app du parc.
+# create_app.sh — unique point d'entrée documenté pour créer une app du parc :
+# une commande, les deux backends.
 #
-#   bash scripts/create_app.sh <slug> [--backend python|rust] [--name "Nom affiché"]
+#   bash scripts/create_app.sh <slug> [--backend python|rust] [--name "Nom affiché"] [--tool] [--no-init]
 #
 # - backend python (défaut) : copie le template HUBapp_TEMPLATE_base dans
-#   APPS/<slug> (sans .git) + overrides de chemin dans .env ; l'app est ensuite
-#   personnalisée par `cd APPS/<slug> && python INITIALISE.py`.
+#   APPS/<slug> (sans .git ni artefacts locaux : .worktrees, __pycache__,
+#   .pytest_cache, node_modules, dist), lance son INITIALISE.py en mode auto,
+#   zéro question (--yes --force-slug <slug> ; type business, --tool pour un
+#   outil interne), puis ajoute les overrides de chemin dans .env — après,
+#   car INITIALISE réécrit .env depuis .env.example. Si INITIALISE échoue
+#   (code ≠ 0 ou script non auto-supprimé) : retour arrière, le dossier
+#   APPS/<slug> est supprimé et le code de sortie est propagé.
+#   --no-init : copie + overrides .env sans lancer INITIALISE.py (options
+#   avancées --profile / --interactive, lancées ensuite à la main).
 # - backend rust : délègue au générateur v2 (HUBsocle/INITIALISE.py), qui crée
 #   lui-même l'app (git init + commit 0.1.0, ports détectés libres) — via exec,
 #   donc le code de sortie du générateur est propagé tel quel.
+#
+# Tout refus (usage, slug, option, garde-fou) survient avant tout effet de bord :
+# rien n'est jamais avalé en silence.
 #
 # Test : scripts/tests/test_create_app.sh
 
@@ -24,18 +35,26 @@ APPS_DIR="$ROOT_DIR/APPS"
 
 usage() {
   cat <<EOF
-Usage: $0 <slug> [--backend python|rust] [--name "Nom affiché"]
+Usage: $0 <slug> [--backend python|rust] [--name "Nom affiché"] [--tool] [--no-init]
 
-Backend python (défaut) : copie le template HUBapp_TEMPLATE_base dans APPS/<slug>.
-  Le nom doit commencer par une lettre minuscule, contenir uniquement
-  des caracteres a-z, 0-9, - ou _.
-  Puis : cd APPS/<slug> && python INITIALISE.py
+Slug (les deux backends, contrat Hub) : ^[a-z][a-z0-9-]*[a-z0-9]\$, 3 caractères min
+  (lettre minuscule, puis a-z 0-9 - ; pas de souligné). Ex. mon-app, factures.
+  --name "Nom affiché" : nom affiché de l'app ; défaut = le slug humanisé
+  (ex. mon-app → Mon App).
+
+Backend python (défaut) : copie le template HUBapp_TEMPLATE_base dans APPS/<slug>
+  (sans .git ni artefacts locaux), puis lance son INITIALISE.py en mode auto,
+  zéro question (type business, ports alloués par le Hub au make sync-env) et
+  ajoute les overrides de chemin dans .env. Si INITIALISE échoue, le dossier
+  APPS/<slug> est supprimé (retour arrière) et le code de sortie est propagé.
+  --tool    : outil interne (type tool du certificat Hub) au lieu de business.
+  --no-init : copie le template + overrides .env SANS lancer INITIALISE.py
+              (options avancées, à lancer ensuite à la main dans APPS/<slug> :
+              python3 INITIALISE.py --profile fiche.json --yes | --interactive).
 
 Backend rust : génère l'app par le générateur v2 (HUBsocle/INITIALISE.py)
   (git init + commit 0.1.0, ports détectés libres).
-  Slug : lettres minuscules, chiffres, tirets (pas de _).
-  --name "Nom affiché" : réservé à ce backend, valeur non vide obligatoire ;
-  défaut = le slug humanisé (ex. mon-app → Mon App).
+  --tool et --no-init : refusés (Python uniquement).
 EOF
   exit "${1:-1}"
 }
@@ -57,10 +76,24 @@ humanize_slug() {
   echo "${out# }"
 }
 
+# Overrides de chemin : le Makefile est un niveau plus profond que celui du
+# parc. À ajouter APRÈS le succès d'INITIALISE (il réécrit .env depuis
+# .env.example).
+append_env_overrides() { # append_env_overrides <dossier app>
+  cat >> "$1/.env" <<'EOF'
+
+# --- APPS/ path overrides (car le Makefile est un niveau plus profond) ---
+HUB_STACK_DIR=../..
+HUB_MCP_SRC=../../hub-mcp/hub_mcp
+EOF
+}
+
 # ── Arguments ────────────────────────────────────────────────────────────────
 BACKEND="python"
 DISPLAY_NAME=""
 NAME_SET=0          # --name fourni, à distinguer de sa valeur ("" ≠ absent)
+TOOL=""             # --tool : outil interne (type tool)
+NO_INIT=""          # --no-init : ne pas lancer INITIALISE.py
 POSITIONALS=()
 
 while [ $# -gt 0 ]; do
@@ -94,6 +127,14 @@ while [ $# -gt 0 ]; do
       DISPLAY_NAME="${1#--name=}"
       shift
       ;;
+    --tool)
+      TOOL=1
+      shift
+      ;;
+    --no-init)
+      NO_INIT=1
+      shift
+      ;;
     -*)
       echo "❌ Option inconnue: $1"
       usage
@@ -117,11 +158,37 @@ esac
 [ "${#POSITIONALS[@]}" -eq 1 ] || usage
 APP_NAME="${POSITIONALS[0]}"
 
-# --name n'a de sens que pour le générateur v2 : côté Python, le nom se saisit
-# dans INITIALISE.py. « Option fournie » est testé à part de sa valeur.
-if [ "$NAME_SET" -eq 1 ] && [ "$BACKEND" != "rust" ]; then
-  echo "❌ --name est réservé au backend Rust (--backend rust) : pour le backend Python, le nom se saisit dans INITIALISE.py."
+# ── Slug : une seule règle pour les deux chemins, conforme au contrat Hub ────
+if ! echo "$APP_NAME" | grep -Eq '^[a-z][a-z0-9-]*[a-z0-9]$' || [ "${#APP_NAME}" -lt 3 ]; then
+  echo "❌ slug invalide : '$APP_NAME'"
+  echo "   lettre minuscule, puis a-z 0-9 -, 3 caractères min (contrat Hub)"
+  exit 1
+fi
+
+# ── Options réservées au backend Python ─────────────────────────────────────
+# Le générateur v2 (Rust) crée l'app complète : rien à initialiser ensuite,
+# --tool et --no-init n'y ont pas de sens. Jamais avalés en silence.
+if [ "$BACKEND" = "rust" ]; then
+  if [ -n "$TOOL" ]; then
+    echo "❌ --tool est réservé au backend Python (refusé avec --backend rust)."
+    usage
+  fi
+  if [ -n "$NO_INIT" ]; then
+    echo "❌ --no-init est réservé au backend Python (refusé avec --backend rust : le générateur v2 crée l'app complète)."
+    usage
+  fi
+fi
+# Sans INITIALISE.py, --tool ne serait jamais transmis.
+if [ -n "$TOOL" ] && [ -n "$NO_INIT" ]; then
+  echo "❌ --tool et --no-init sont incompatibles : --no-init ne lance pas INITIALISE.py, --tool ne serait jamais transmis."
   usage
+fi
+
+# Pas de --name : nom affiché par défaut = slug humanisé (les deux chemins).
+# (Une valeur vide a déjà été refusée à l'analyse des arguments : jamais
+# remplacée en silence.)
+if [ "$NAME_SET" -eq 0 ]; then
+  DISPLAY_NAME="$(humanize_slug "$APP_NAME")"
 fi
 
 # ── Validation commune : avant tout effet de bord ────────────────────────────
@@ -132,13 +199,6 @@ fi
 
 # ── Backend Rust : générateur v2 (HUBsocle/INITIALISE.py) ────────────────────
 if [ "$BACKEND" = "rust" ]; then
-  # Pas de souligné pour un backend Rust (le générateur v2 n'en accepte pas).
-  if ! echo "$APP_NAME" | grep -Eq '^[a-z][a-z0-9-]*$'; then
-    echo "❌ slug invalide pour un backend Rust: '$APP_NAME'"
-    echo "   Doit commencer par une lettre minuscule et ne contenir que a-z, 0-9 ou -"
-    exit 1
-  fi
-
   if [ ! -f "$ROOT_DIR/HUBsocle/INITIALISE.py" ]; then
     echo "❌ Générateur v2 introuvable: $ROOT_DIR/HUBsocle/INITIALISE.py"
     echo "   Lancez d'abord : git submodule update --init HUBsocle"
@@ -150,12 +210,6 @@ if [ "$BACKEND" = "rust" ]; then
     exit 1
   fi
 
-  # Pas de --name : nom affiché par défaut = slug humanisé. (Une valeur vide a
-  # déjà été refusée à l'analyse des arguments : jamais remplacée en silence.)
-  if [ "$NAME_SET" -eq 0 ]; then
-    DISPLAY_NAME="$(humanize_slug "$APP_NAME")"
-  fi
-
   mkdir -p "$APPS_DIR"
 
   # exec : le générateur remplace ce shell, son code de sortie est propagé.
@@ -164,12 +218,8 @@ if [ "$BACKEND" = "rust" ]; then
     --target "$APPS_DIR/$APP_NAME"
 fi
 
-# ── Backend Python (défaut) : copie du template ──────────────────────────────
-if ! echo "$APP_NAME" | grep -Eq '^[a-z][a-z0-9_-]*$'; then
-  echo "❌ Nom invalide: '$APP_NAME'"
-  echo "   Doit commencer par une lettre minuscule et ne contenir que a-z, 0-9, - ou _"
-  exit 1
-fi
+# ── Backend Python (défaut) : copie du template + INITIALISE ─────────────────
+APP_DIR="$APPS_DIR/$APP_NAME"
 
 if [ ! -d "$TEMPLATE_DIR" ]; then
   echo "❌ Template introuvable: $TEMPLATE_DIR"
@@ -183,26 +233,70 @@ if [ ! -f "$TEMPLATE_DIR/Makefile" ] || [ ! -d "$TEMPLATE_DIR/backend" ]; then
   exit 1
 fi
 
+# Garde-fou : le INITIALISE du template doit être là — un template déjà
+# « consommé » (script auto-supprimé) ne livre pas une app prête.
+if [ ! -f "$TEMPLATE_DIR/ACTIONS/PYTHON/INITIALISE.py" ]; then
+  echo "❌ Template non initialisé : $TEMPLATE_DIR/ACTIONS/PYTHON/INITIALISE.py introuvable."
+  echo "   Lancez d'abord : git submodule update --init --force HUBapp_TEMPLATE_base"
+  exit 1
+fi
+
+if ! command -v python3 &> /dev/null; then
+  echo "❌ python3 est requis (lancement de INITIALISE.py)."
+  exit 1
+fi
+
 mkdir -p "$APPS_DIR"
 
-# Copie du template SANS son .git (sinon l'app hérite du dépôt template).
-# On utilise rsync si dispo, sinon cp + nettoyage.
+# Copie du template SANS son .git (sinon l'app hérite du dépôt template) ni
+# les artefacts locaux du poste de développement. rsync si dispo, sinon
+# cp -r + nettoyage.
 if command -v rsync &> /dev/null; then
-  rsync -a --exclude '.git' "$TEMPLATE_DIR/" "$APPS_DIR/$APP_NAME/"
+  rsync -a \
+    --exclude '.git' --exclude '.worktrees' --exclude '__pycache__' \
+    --exclude '.pytest_cache' --exclude 'node_modules' --exclude 'dist' \
+    "$TEMPLATE_DIR/" "$APP_DIR/"
 else
-  cp -r "$TEMPLATE_DIR" "$APPS_DIR/$APP_NAME"
-  rm -rf "$APPS_DIR/$APP_NAME/.git"
+  cp -r "$TEMPLATE_DIR" "$APP_DIR"
+  find "$APP_DIR" \
+    \( -name '.git' -o -name '.worktrees' -o -name '__pycache__' \
+       -o -name '.pytest_cache' -o -name 'node_modules' -o -name 'dist' \) \
+    -prune -exec rm -rf {} +
 fi
-# Au cas où des sous-répertoires contiendraient leur propre .git
-find "$APPS_DIR/$APP_NAME" -name ".git" -type d -prune -exec rm -rf {} + 2>/dev/null || true
 
-cat >> "$APPS_DIR/$APP_NAME/.env" <<'EOF'
+# ── --no-init : porte de sortie vers --profile / --interactive ──────────────
+if [ -n "$NO_INIT" ]; then
+  append_env_overrides "$APP_DIR"
+  echo ""
+  echo "✅ Application '$APP_NAME' creee dans APPS/$APP_NAME/"
+  echo "   ➜ cd APPS/$APP_NAME && python INITIALISE.py"
+  exit 0
+fi
 
-# --- APPS/ path overrides (car le Makefile est un niveau plus profond) ---
-HUB_STACK_DIR=../..
-HUB_MCP_SRC=../../hub-mcp/hub_mcp
-EOF
+# ── INITIALISE en mode auto, zéro question ──────────────────────────────────
+# --yes : sans lui, stdin fermé ⇒ INITIALISE « annule » avec code 0. Le succès
+# se vérifie donc aussi sur l'état : en cas de succès il s'auto-supprime
+# (lui-même + lanceurs), sinon il est toujours là.
+INIT_RC=0
+# shellcheck disable=SC2086  # ${TOOL:+--tool} : zéro ou un mot, voulu
+( cd "$APP_DIR" && python3 INITIALISE.py "$DISPLAY_NAME" --yes --force-slug "$APP_NAME" ${TOOL:+--tool} ) \
+  || INIT_RC=$?
+
+if [ "$INIT_RC" -ne 0 ] || [ -e "$APP_DIR/INITIALISE.py" ] \
+  || [ -e "$APP_DIR/ACTIONS/PYTHON/INITIALISE.py" ]; then
+  echo ""
+  echo "❌ INITIALISE a échoué — retour arrière : APPS/$APP_NAME est supprimé."
+  echo "   Corrigez la cause ci-dessus puis relancez : bash scripts/create_app.sh $APP_NAME"
+  # Uniquement le dossier que ce script vient de créer : la relance est possible.
+  rm -rf "$APP_DIR"
+  if [ "$INIT_RC" -eq 0 ]; then
+    INIT_RC=1   # annulé sans code d'erreur
+  fi
+  exit "$INIT_RC"
+fi
+
+append_env_overrides "$APP_DIR"
 
 echo ""
 echo "✅ Application '$APP_NAME' creee dans APPS/$APP_NAME/"
-echo "   ➜ cd APPS/$APP_NAME && python INITIALISE.py"
+echo "   ➜ cd APPS/$APP_NAME && make sync-env && make up"
