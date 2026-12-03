@@ -12,7 +12,7 @@
 #            un simple `make up` re-boot et re-enregistre l'app.
 #   --full   En plus : sauvegarde tar.gz du dossier dans
 #            hubctl_cli/backups/ puis suppression de APPS/<slug>
-#            (retour à scripts/create_app.sh + INITIALISE.py).
+#            (retour à scripts/create_app.sh <slug>).
 #
 # ⚠️ BANC DE TEST UNIQUEMENT — ce script détruit des données.
 set -euo pipefail
@@ -148,7 +148,7 @@ fi
 echo
 echo "✓ Reset $SLUG terminé."
 if [[ "$MODE" == "full" ]]; then
-  echo "  Recréer : ./scripts/create_app.sh $SLUG  puis INITIALISE.py (cf. cheatsheet-dev-banc.md)"
+  echo "  Recréer : ./scripts/create_app.sh $SLUG"
 else
   echo "  Re-boot : cd APPS/$SLUG && make up   (l'app se ré-enregistre au démarrage)"
 fi

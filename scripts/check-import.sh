@@ -581,10 +581,10 @@ section_s7() {
         info "APP_Workshop/ existe — ancien schéma datelier toujours en place"
     fi
 
-    if [ -x scripts/create_app.sh ] && [ -f HUBapp_TEMPLATE_base/Makefile ] && [ -d HUBapp_TEMPLATE_base/backend ]; then
+    if [ -x scripts/create_app.sh ] && [ -f HUBapp_TEMPLATE_base/Makefile ] && [ -d HUBapp_TEMPLATE_base/backend ] && [ -f HUBapp_TEMPLATE_base/ACTIONS/PYTHON/INITIALISE.py ]; then
         pass "scripts/create_app.sh + template canonique initialisé (création d'app possible)"
     else
-        fail "scripts/create_app.sh ou HUBapp_TEMPLATE_base/{Makefile,backend/} MANQUANT — création d'app cassée"
+        fail "scripts/create_app.sh ou HUBapp_TEMPLATE_base/{Makefile,backend/,ACTIONS/PYTHON/INITIALISE.py} MANQUANT — création d'app cassée"
     fi
 
     # B11 : frontend/ parasite à la racine (propriétaire root)

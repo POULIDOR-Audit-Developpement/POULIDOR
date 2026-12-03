@@ -26,7 +26,6 @@
 # Découvertes intégrées (phase A, voir build/fresh-install/RAPPORT-FINAL.md) :
 #   - host key GitHub absente d'une machine neuve → sans objet depuis le clone HTTPS
 #   - install.sh / hubctl init interactifs → réponses par défaut pipées
-#   - INITIALISE.py --profile demande une confirmation finale → printf 'O\n'
 #   - allocate-ports refuse les IP hors whitelist → whitelist du subnet VM
 #     + docker compose up -d (recreate, pas restart) pour recharger le .env
 #   - must_change_password fiable via /api/auth/me (pas /api/auth/login)
@@ -136,8 +135,14 @@ check "hubctl-start-prod" in_vm "cd ~/POULIDOR && ./hubctl start prod"
 
 # ── A8 : app de test bout-en-bout ──
 check "socle-build" in_vm 'cd ~/POULIDOR && ./hubctl socle build'
+# Une commande : create_app.sh copie le template ET lance son INITIALISE.py (mode
+# auto, zéro question, type business), puis ajoute les overrides de chemin.
 check "app-create" in_vm 'cd ~/POULIDOR && bash scripts/create_app.sh testapp'
-check "app-init" in_vm 'cd ~/POULIDOR/APPS/testapp && printf "{\"format_version\": \"1.0\", \"app\": {\"slug\": \"testapp\", \"name\": \"Test App\", \"description\": \"App de test fresh-install\"}, \"client\": {\"name\": \"POULIDOR Test\", \"contact_name\": \"Jellycode\", \"contact_email\": \"test@local.lan\"}, \"license\": {\"quote_number\": \"TEST-2026-0001\", \"quote_date\": \"2026-08-17\", \"notice_year\": \"2026\"}, \"hub\": {\"host\": \"10.0.2.15\", \"api_port\": 8000, \"frontend_port\": 80}, \"ports\": {\"api\": 9045, \"frontend\": 4250}, \"options\": {\"clean_demo\": true, \"tailwind\": false}}" > profile.json && python3 INITIALISE.py --profile profile.json --yes && [ ! -f INITIALISE.py ]'
+# État attendu d'une app prête : INITIALISE auto-supprimé, certificat Hub
+# personnalisé (slug, type business), .env réécrit + overrides de chemin.
+# Garde-fou « écran blanc » : en mode clean, la route de démo doit être retirée du
+# router (déclaration ET référence) tandis que la route callback du Hub est conservée.
+check "app-init" in_vm 'cd ~/POULIDOR/APPS/testapp && [ ! -f INITIALISE.py ] && grep -q "^  slug: testapp$" hub-app.yaml && grep -q "type: business" hub-app.yaml && grep -q "^APP_SLUG=testapp$" .env && grep -q "^HUB_STACK_DIR=\.\./\.\.$" .env && ! grep -q demoFormRoute frontend/src/router.js && grep -q callbackRoute frontend/src/router.js'
 # Whitelist du subnet VM + recreate hub-api (docker compose restart ne recharge
 # pas le .env — découverte #8) + attente du retour de santé (le recreate
 # interrompt le service quelques secondes)

@@ -60,13 +60,22 @@ cd HUB_base
 (grep -q "10.0.2.0/24" .env || sed -i 's/^APP_WHITELIST_NETWORKS=\(.*\)/APP_WHITELIST_NETWORKS=10.0.2.0\/24,\1/' .env)
 sudo docker compose up -d hub-api                          # 2. whitelist subnet SLIRP + recreate (pas restart)
 cd ~/POULIDOR && ./hubctl socle build                      # 3. AVANT toute app : image socle locale alignée à VERSION
-bash scripts/create_app.sh testapp                         # 4. créer l'app
-cd APPS/testapp && python3 INITIALISE.py --profile profile.json --yes
-make sync-env && make up                                   # 5. sync ports + démarrage (requiert 3.)
+bash scripts/create_app.sh testapp                         # 4. créer l'app — UNE commande (copie + INITIALISE, zéro question, type business)
+cd APPS/testapp && make sync-env && make up                # 5. sync ports + démarrage (requiert 3.)
 # puis : santé Hub + santé app (curl …/api/health) + approve via API admin
 ```
 
-Profile.json minimal pour l'INITIALISE (hub host = l'IP SLIRP de la VM) :
+Variante « fiche client » (option avancée, `--profile` — seulement si le test
+porte sur ce chemin) : `create_app.sh --no-init` copie sans initialiser, le
+INITIALISE se lance alors à la main :
+
+```bash
+bash scripts/create_app.sh testapp --no-init                # 4bis. copie du template, INITIALISE non lancé
+# écrire la fiche ci-dessous dans APPS/testapp/profile.json, puis :
+cd APPS/testapp && python3 INITIALISE.py --profile profile.json --yes && make sync-env && make up
+```
+
+Fiche `profile.json` minimale pour cette variante (hub host = l'IP SLIRP de la VM) :
 
 ```json
 {"format_version": "1.0",
@@ -107,7 +116,7 @@ Puis diagnostic libre : santé (`curl localhost:8000/api/health`), apps du clien
 | Host key GitHub absente d'une machine neuve → un clone **SSH** échoue (sans objet en HTTPS) | `ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts` avant un clone SSH |
 | `docker compose restart` ne recharge PAS le `.env` | utiliser `docker compose up -d <svc>` (recreate) |
 | `allocate-ports` 403 depuis un subnet non whitelisté | `APP_WHITELIST_NETWORKS` dans `HUB_base/.env` + recreate hub-api (init détecte le LAN depuis v0.5.2) |
-| `INITIALISE.py --profile` interactif | `--yes` (template ≥ v2.14.0) |
+| `INITIALISE.py --profile` (variante, lancé à la main après `create_app.sh --no-init`) interactif | `--yes` (template ≥ v2.14.0) ; le flux une commande (`create_app.sh <slug>`) passe `--yes` lui-même |
 | `install.sh`/`hubctl init` prompts | réponses par défaut pipées (`printf '\n\n\n\n'`) |
 | Runs longs tués par le timeout du lanceur | `setsid nohup … < /dev/null &` + polling du rapport |
 | Run massif (benchmark/injection/restore) lancé d'emblée → échoue en pleine exécution sur une erreur de workflow | Run réduit d'abord (petit nombre : 5 items / 1 table / 1 itération) pour valider le workflow, puis montée au volume cible (règle 6) |
