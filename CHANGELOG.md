@@ -1,3 +1,12 @@
+## [0.91.0] - 3 décembre 2026
+
+### ⚡ Création d'app : un seul point d'entrée par backend (`create_app.sh --backend rust`) — pointeurs template 2.40.7 + HUBsocle 2.45.0
+- `scripts/create_app.sh <slug> [--backend python|rust] [--name "Nom affiché"]` : chemin Python strictement inchangé (copie du template + overrides `.env`) ; `--backend rust` route vers le générateur v2 `HUBsocle/INITIALISE.py` (git init + commit 0.1.0). Options inconnues, `--name` vide ou sans valeur → usage, exit 1, aucun effet de bord. Nouveau test `scripts/tests/test_create_app.sh` (21 cas, shellcheck propre).
+- Skill parc `create-hub-app` réécrit sur les flux réels : Phase B (routage par backend), Phase C (INITIALISE du template = Python uniquement, liste blanche stricte), sous-section Rust (générateur v2 : `hub-app.yaml` + `depends.yaml`, `.env` via `make sync-env`, `make test` = `cargo test`). Guide « attention-ajouter-app » : ligne Backend Rust.
+- Pointeur HUBapp_TEMPLATE_base **2.40.7** : INITIALISE applique une liste blanche stricte — `--backend rust` n'est plus avalé (il produisait une app Python, voire une app nommée « rust ») et oriente vers le générateur Rust ; `--help` affiche l'usage ; dérivés de version resynchronisés.
+- Pointeur HUBsocle **2.45.0** : INITIALISE v2 génère `hub-app.yaml` (validé par le schéma du Hub) + `depends.yaml` (dans l'image), ports détectés dans le pool d'allocation du Hub (fin du 409 au `make sync-env`), contexte de build Rust à la racine, sortie sans wrappers. Détail : CHANGELOG de chaque composant.
+- Audit templates du 03/12/2026 (labo VM `template-audit-2`, 4 passes) : `create_app.sh --backend rust` → manifeste validé par le parseur du Hub, `make sync-env` alloue les ports, boot, approbation, rétablissement M2M ≈ 60 s sans intervention ; chemin Python intact ; rejet explicite. Harness fresh-install : **23/23**.
+
 ## [0.90.2] - 3 décembre 2026
 
 ### ⚡ Correctif Hub strict : pointeur HUBsocle 2.44.0 + assertion M2M au harness fresh-install
