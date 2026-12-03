@@ -1,3 +1,12 @@
+## [0.92.2] - 3 décembre 2026
+
+### ⚡ VPN : durée de dernière connexion compacte — pointeur HUB_base 3.123.2
+- Pointeur **HUB_base 3.123.2** : sur la page d'administration VPN, la chaîne `latest handshake` brute de `wg show` (« 2 days, 3 hours, 4 minutes, 59 seconds ago »), affichée telle quelle dans une colonne méta `nowrap; flex-shrink:0`, écrasait la colonne info de la ligne device jusqu'à empiler les chiffres de l'IP verticalement. Fix : backend `_handshake_timestamp()` (epoch absolu, champ `last_handshake_ts` dans `/vpn/peers`, chaîne brute conservée), front `formatHandshakeAge()` (durée compacte FR « il y a 2 j 3 h » + tooltip date absolue, repli sur la chaîne brute), CSS défensif (IP `nowrap` + `ellipsis`, méta bornée à 45 % avec troncature). Tests `TestHandshakeTimestamp` ; suite `test_vpn.py` 47 passed. Détail : CHANGELOG HUB_base.
+
+| Fonctionnalité | Description |
+|----------------|-------------|
+| **Pointeur HUB_base** | 3.123.1 → 3.123.2 (fix affichage durée VPN, IP du device protégée) |
+
 ## [0.92.1] - 3 décembre 2026
 
 ### ⚡ Perf page « Mises à jour » : ~11 s → ~2 s — pointeurs HUB_base 3.123.1 + hubctl_src 0.28.2
