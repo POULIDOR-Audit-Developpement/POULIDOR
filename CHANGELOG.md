@@ -1,3 +1,10 @@
+## [0.90.2] - 3 décembre 2026
+
+### ⚡ Correctif Hub strict : pointeur HUBsocle 2.44.0 + assertion M2M au harness fresh-install
+- Pointeur HUBsocle **2.44.0** (crate `hub-client` **0.2.0**) : fin du deadlock post-approbation des nouvelles apps sur Hub strict (mint `403 « SA désactivé »` → purge des credentials → réinscription `401` → canal M2M mort même après approbation admin). Credentials conservées, cooldown plafonné à 300 s, `hub_connected` véridique, reprise automatique après approbation (≈ 61 s en labo, ≤ 5 min après approbation différée) avec re-poussée de l'état déclaré (`depends.yaml`, `is_shared`). Détail : CHANGELOG HUBsocle 2.44.0.
+- `scripts/test-fresh-install.sh` : nouveau check `app-m2m-connected` (22 assertions, 23 avec `--branch`) — sonde M2M **réelle** app→Hub après approbation (`GET {app}/api/apps/discover?force_refresh=true` → `cached_at` non nul), `curl --max-time 10`, diagnostic de fin d'échec. Contrôle négatif : échoue sur un socle sans correctif (22/1), 23/23 avec.
+- Audit templates du 03/12/2026 (labo VM `template-audit`, apps Python + Rust scaffoldées bout-en-bout) — constats et chantiers restants dans le plan `docs/superpowers/plans/2026-12-03-m2m-403-conserver-credentials.md` (P0-2 : générateur v2 sans `hub-app.yaml`/`depends.yaml` ; P0-3 : deux générateurs divergents).
+
 ## [0.90.1] - 1 décembre 2026
 
 ### ⚡ Pointeurs + bulle d'atelier = contacts directs
