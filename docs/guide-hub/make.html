@@ -146,7 +146,7 @@ make bump-major    # X.0.0  (changement majeur)</pre></div>
   <code>Makefile</code> :</p>
   <table>
     <tr><th>Commande</th><th>Rôle</th></tr>
-    <tr><td><code>bash scripts/create_app.sh &lt;nom&gt;</code></td><td>Scaffolde une nouvelle app en copiant <code>HUBapp_TEMPLATE_base</code> dans <code>APPS/&lt;nom&gt;</code>.</td></tr>
+    <tr><td><code>bash scripts/create_app.sh &lt;slug&gt;</code></td><td>Crée une nouvelle app <strong>prête</strong> en une commande (backend Python par défaut ; <code>--backend rust</code> : générateur v2) : template copié et initialisé dans <code>APPS/&lt;slug&gt;</code>, puis <code>cd APPS/&lt;slug&gt; &amp;&amp; make sync-env &amp;&amp; make up</code>.</td></tr>
     <tr><td><code>bash scripts/test_flux_complet.sh</code></td><td>Test d'intégration Hub + app en isolation totale (Hub de test sur ports +18000, ressources préfixées <code>pouly-test</code>).</td></tr>
     <tr><td><code>cd HUBCSS &amp;&amp; npm run build</code></td><td>Reconstruit le design system (<code>dist/</code>). Source de <code>make refresh-design-seed</code> côté app.</td></tr>
     <tr><td><code>cd HUBCSS &amp;&amp; npm run demo:dev</code></td><td>Démarre le playground de démo du design system.</td></tr>

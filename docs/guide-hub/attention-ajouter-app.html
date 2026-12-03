@@ -81,13 +81,15 @@
   <h2>Créer une nouvelle application (développeur)</h2>
   <p>Quatre points de départ, au choix :</p>
   <ul>
-    <li><strong>Template canonique (backend Python)</strong> :
-    <code>bash scripts/create_app.sh &lt;nom&gt;</code> copie
-    <code>HUBapp_TEMPLATE_base</code> dans <code>APPS/&lt;nom&gt;</code>, puis
-    <code>python3 INITIALISE.py</code> depuis le dossier de l'app personnalise
-    et finalise l'installation locale.</li>
+    <li><strong>Template canonique (backend Python, défaut)</strong> :
+    <code>bash scripts/create_app.sh &lt;slug&gt;</code> crée l'app prête en une
+    commande : copie de <code>HUBapp_TEMPLATE_base</code> dans
+    <code>APPS/&lt;slug&gt;</code>, puis <code>INITIALISE.py</code> lancé par le
+    script lui-même (zéro question, type <code>business</code>). Reste à
+    démarrer : <code>cd APPS/&lt;slug&gt; &amp;&amp; make sync-env &amp;&amp;
+    make up</code>.</li>
     <li><strong>Backend Rust</strong> :
-    <code>bash scripts/create_app.sh &lt;nom&gt; --backend rust</code> route
+    <code>bash scripts/create_app.sh &lt;slug&gt; --backend rust</code> route
     vers le générateur v2 <code>HUBsocle/INITIALISE.py</code>, qui crée l'app
     clé en main (crate axum + <code>hub-client</code> embarquée,
     <code>hub-app.yaml</code> et <code>depends.yaml</code> générés,

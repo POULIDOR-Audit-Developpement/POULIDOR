@@ -652,10 +652,10 @@ sequenceDiagram
         <div class="timeline-item">
           <div class="timeline-dot"></div>
           <div class="timeline-content">
-            <h4><span class="tag blue">1. Scaffold</span> Création depuis la racine</h4>
-            <p>Le script valide le nom et copie le template sans son dossier <code>.git</code>.</p>
+            <h4><span class="tag blue">1. Création</span> Une commande, depuis la racine</h4>
+            <p>Le script valide le slug, copie le template sans son dossier <code>.git</code> (ni les artefacts locaux) et lance son initialisation : zéro question, application de type <code>business</code>, certificat Hub valide.</p>
             <div class="code-block" style="margin-top: 0.5rem; padding: 0.75rem;">
-              scripts/create_app.sh mon-app
+              scripts/create_app.sh mon-app --name "Mon App"
             </div>
           </div>
         </div>
@@ -663,11 +663,11 @@ sequenceDiagram
         <div class="timeline-item">
           <div class="timeline-dot"></div>
           <div class="timeline-content">
-            <h4><span class="tag blue">2. Personnalisation</span> Script INITIALISE</h4>
-            <p>Construit le <code>.env</code>. Gère les modes interactifs ou CI (<code>--yes</code>). Vous pouvez passer le nom de l'app directement pour sauter la question initiale.</p>
+            <h4><span class="tag blue">2. Personnalisation</span> Script INITIALISE, lancé par <code>create_app.sh</code></h4>
+            <p>Construit le <code>.env</code>, personnalise le certificat Hub et les fichiers de l'app, génère les scripts d'action puis s'auto-supprime. Les modes guidés (<code>--profile</code>, <code>--interactive</code>) restent disponibles en option avancée : <code>create_app.sh mon-app --no-init</code>, puis le script à la main.</p>
             <div class="code-block" style="margin-top: 0.5rem; padding: 0.75rem;">
-              <span class="keyword">cd</span> APPS/mon-app<br>
-              <span class="function">python</span> INITIALISE.py "Mon App" --clean
+              <span class="comment"># inclus dans la commande de l'étape 1 — rien à lancer</span><br>
+              <span class="comment"># option avancée :</span> scripts/create_app.sh mon-app --no-init <span class="keyword">&amp;&amp;</span> <span class="keyword">cd</span> APPS/mon-app <span class="keyword">&amp;&amp;</span> <span class="function">python</span> INITIALISE.py --profile fiche.json --yes
             </div>
           </div>
         </div>

@@ -115,19 +115,25 @@
 
 ## 2. Cycle de vie d'une app
 
-### 2.1 Scaffold — Du template à l'app
+### 2.1 Création — une commande
 
 ```bash
 # Depuis la racine du méta-repo POULIDOR
-scripts/create_app.sh mon-app
+scripts/create_app.sh mon-app [--name "Mon App"]     # backend Python (défaut)
+scripts/create_app.sh mon-app --backend rust         # backend Rust (générateur v2)
 
-# Ce que fait le script :
-# 1. Valide le slug (regex ^[a-z][a-z0-9_-]*$)
+# Ce que fait le script (backend Python) :
+# 1. Valide le slug (regex ^[a-z][a-z0-9-]*[a-z0-9]$, 3 caractères min — les deux backends)
 # 2. Refuse si APPS/mon-app existe déjà
 # 3. Vérifie que le submodule HUBapp_TEMPLATE_base est initialisé
-# 4. Copie le template vers APPS/mon-app (sans .git)
-# 5. Injecte les overrides de chemins dans .env
+#    (Makefile + backend/ + ACTIONS/PYTHON/INITIALISE.py) et que python3 est là
+# 4. Copie le template vers APPS/mon-app (sans .git ni artefacts locaux)
+# 5. Lance INITIALISE.py en mode auto, zéro question — retour arrière (dossier
+#    supprimé, code propagé) s'il échoue
+# 6. Injecte les overrides de chemins dans .env, après la réécriture par INITIALISE
 ```
+
+Puis : `cd APPS/mon-app && make sync-env && make up`.
 
 **Prérequis** : le submodule doit être initialisé.
 ```bash
@@ -136,23 +142,20 @@ git submodule update --init HUBapp_TEMPLATE_base
 
 ### 2.2 INITIALISE — Personnalisation
 
-```bash
-cd APPS/mon-app
-python INITIALISE.py "Mon App"               # Mode auto (défaut) : nom en argument
-python INITIALISE.py --interactive           # Mode interactif (questions)
-python INITIALISE.py --profile client.json   # Mode profil : fiche client JSON
-python INITIALISE.py "Mon App" --demo        # Garder le contenu de démo
-python INITIALISE.py --profile client.json --yes   # Non-interactif (scripts/CI)
-```
+En backend Python, `create_app.sh` lance lui-même `INITIALISE.py "Mon App"
+--yes --force-slug mon-app` (mode auto, zéro question) : rien à faire. Les
+autres modes sont des **options avancées**, à lancer à la main après
+`scripts/create_app.sh mon-app --no-init` (copie du template sans
+initialisation) :
 
 | Mode | Usage |
 |------|-------|
-| `"Mon App"` (positionnel, défaut) | Mode auto : nom de l'app en argument, sans questions |
-| `--interactive` | Mode interactif : pose les questions (slug, nom, ports…) |
-| `--profile fic.json` | Mode non-interactif : lit les infos depuis une fiche client JSON |
+| `"Mon App"` (positionnel, défaut) | Mode auto : nom de l'app en argument, sans questions — type `business` (`--tool` pour un outil interne). C'est le mode lancé par `create_app.sh`. |
+| `--profile fic.json` | Mode non-interactif : lit les infos depuis une fiche client JSON (livraison client, licence) |
+| `--interactive` | Mode interactif : pose les questions (type, slug, nom, ports…) |
 | `--demo` | Conserve le contenu de démo (nettoyé par défaut) |
 | `--yes` | Non-interactif : confirme automatiquement (requis si stdin fermé — scripts/CI) |
-| `--force-slug` | Force le slug proposé |
+| `--force-slug` | Mode auto uniquement : impose le slug au lieu de le dériver du nom (c'est ce que passe `create_app.sh`) |
 
 **Ce que fait INITIALISE :**
 
