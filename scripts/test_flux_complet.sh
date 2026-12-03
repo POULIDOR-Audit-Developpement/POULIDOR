@@ -198,17 +198,7 @@ create_test_app() {
 
     cd "$APPS_DIR/$TEST_APP"
 
-    # Le template n'a que .env.example, pas de .env.
-    # create_app.sh crée un .env minimal avec juste les APPS overrides.
-    # On reconstruit un .env complet à partir de .env.example + overrides.
-    local env_overrides
-    env_overrides=$(cat .env 2>/dev/null || true)
-    cp .env.example .env
-    if [ -n "$env_overrides" ]; then
-        echo "" >> .env
-        echo "$env_overrides" >> .env
-    fi
-
+    # .env complet : create_app.sh lance INITIALISE.py puis ajoute les overrides.
     # Configurer le .env pour pointer vers le Hub de test
     # HUB_HOST=localhost       → pour les scripts hôtes (allocate_ports.py, curl, etc.)
     # HUB_INTERNAL_HOST=...    → pour les conteneurs Docker (via host.docker.internal)

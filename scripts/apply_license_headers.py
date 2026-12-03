@@ -69,8 +69,10 @@ STYLE_BY_NAME = {
 # l'ignoré). Fichiers manifestement générés ou minifiés. Les workflows GitHub
 # sont exclus : leur modification exige le scope OAuth `workflow` (poussée
 # impossible avec un simple token `repo`) et ils restent couverts par le
-# LICENSE du dépôt.
+# LICENSE du dépôt. `design-system` : DS HUBCSS vendored dans les apps — il doit
+# rester identique octet pour octet à HUBCSS/dist (sha256 du manifest).
 SKIP_DIR_PARTS = {"node_modules", "dist", "build", "vendor", "vendored",
+                  "design-system",
                   ".venv", "venv", "__pycache__", "coverage", ".next",
                   ".github/workflows"}
 SKIP_SUFFIXES = (".min.js", ".min.css", ".min.mjs")
