@@ -63,7 +63,7 @@ bash scripts/create_app.sh <slug> [--backend rust] [--name "Nom affiché"]
 | Générateur | Template canonique `HUBapp_TEMPLATE_base` → puis **Phase C** | Générateur v2 `HUBsocle/INITIALISE.py` (via `exec` : code de sortie propagé tel quel) |
 | Slug | regex `^[a-z][a-z0-9_-]*$` (`_` accepté) | lettres minuscules, chiffres, tirets — **pas de `_`** |
 | Garde-fous | submodule `HUBapp_TEMPLATE_base` initialisé (`Makefile` + `backend/`) | `HUBsocle/INITIALISE.py` présent + `python3` |
-| Résultat | copie du template dans `APPS/<slug>` (sans `.git`) + overrides `.env` | app complète : **git init** (branche `main`) + commit **0.1.0**, ports API/frontend et subnet **détectés libres**, `hub-app.yaml` + `depends.yaml` générés |
+| Résultat | copie du template dans `APPS/<slug>` (sans `.git`) + overrides `.env` | app complète : **git init** (branche `main`) + commit **0.1.0**, ports API/frontend **détectés libres dans le pool d'allocation du Hub** (9000-9499 / 4200-4699) et subnet détecté libre, `hub-app.yaml` + `depends.yaml` générés |
 | Ensuite | Phase C (`python INITIALISE.py`) | directement Phase D (`make sync-env && make up`) |
 
 Commun aux deux chemins, **avant tout effet de bord** : exactement un argument positionnel (le slug) ; refuse si `APPS/<slug>` existe déjà (exit 1) ; `-h`/`--help` → usage, exit 0 ; toute autre option, backend inconnu ou slug invalide → usage/erreur, exit 1 — **rien n'est jamais avalé en silence**. `--name` n'est accepté qu'avec `--backend rust` (côté Python, le nom se saisit dans `INITIALISE.py`). Test de régression : `scripts/tests/test_create_app.sh`.
@@ -162,7 +162,9 @@ rend la main : **aucune Phase C**, enchaîner directement sur la Phase D
   spécifiques au backend Rust : `BACKEND_KIND=rust`, `APP_HUB_CLIENT_VERSION`
   (version de la crate embarquée), `APP_SOCLE_TARGET` (version socle visée).
 - **Git** : `git init -b main` + commit `0.1.0`. **Ports** : API, frontend
-  (+ HTTPS) et subnet détectés libres à la génération (aucun réseau).
+  (+ HTTPS) et subnet détectés libres à la génération (aucun réseau) — les ports
+  restent dans le **pool d'allocation du Hub** (API 9000-9499, frontend 4200-4699) :
+  `make sync-env` les réconcilie avec le Hub (hors pool ⇒ 409 bloquant).
 - **`backend/`** : crate Rust (`main.rs` + routes métier) dépendant de
   `backend/hub-client/` — la crate `hub-client` (contrat Hub, parité stricte
   `hub_socle`) est **embarquée par copie** + `Cargo.lock` committé (build
