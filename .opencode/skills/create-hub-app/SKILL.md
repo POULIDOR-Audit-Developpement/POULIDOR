@@ -8,7 +8,7 @@ argument-hint: 'App to create (what it is for, and python or rust — default py
 
 Workflow complet pour créer/scaffolder une nouvelle application sur le Hub POULIDOR depuis le template canonique `HUBapp_TEMPLATE_base`. Hybride : **autonome** sur les phases mécaniques (scaffold, INITIALISE, make, tests), **collaboratif** sur les choix métier (modèles, routes, intégration spécifique).
 
-**Une seule question, une seule commande.** L'utilisateur répond « Python ou Rust ? » ; le slug et le nom se déduisent de sa demande. Puis `bash scripts/create_app.sh <slug> [--backend rust] [--name "Nom affiché"]` produit une app **prête** — backend **Python** (défaut) : copie du template puis `INITIALISE.py`, tous deux lancés **par le script** (zéro question) ; backend **Rust** : générateur v2 `HUBsocle/INITIALISE.py`, qui crée l'app clé en main. Plus de type, de fiche client ni de ports à choisir : les deux chemins livrent une application `business` au certificat Hub valide, avec un `.env` complet — la seule étape suivante est `make sync-env && make up` (Phase B → D).
+**Une seule question, une seule commande.** L'utilisateur répond « Python ou Rust ? » ; le slug et le nom se déduisent de sa demande. Puis `bash scripts/create_app.sh <slug> [--backend rust] [--name "Nom affiché"]` produit une app **prête** — backend **Python** (défaut) : copie du template puis `INITIALISE.py`, tous deux lancés **par le script** (zéro question) ; backend **Rust** : générateur v2 `HUBsocle/INITIALISE.py`, qui crée l'app clé en main. Plus de type, de fiche client ni de ports à choisir : les deux chemins livrent une application `business` au certificat Hub valide ; la seule étape suivante est `make sync-env && make up` (Phase B → D), qui crée ou complète le `.env` (côté Python il existe déjà, overrides de chemin inclus ; côté Rust il n'existe pas avant `make sync-env`).
 
 ## Checklist
 
@@ -68,7 +68,7 @@ Commun aux deux chemins, **avant tout effet de bord** : exactement un argument p
   git submodule update --init HUBapp_TEMPLATE_base
   ```
 - Copie le template vers `APPS/<slug>` **sans `.git`** (rsync avec exclusions, ou `cp -r` + nettoyage) ni les artefacts locaux du poste (`.worktrees`, `__pycache__`, `.pytest_cache`, `node_modules`, `dist`).
-- Lance `INITIALISE.py "<nom>" --yes --force-slug <slug>` (mode auto, zéro question). **Retour arrière** : si INITIALISE échoue (code ≠ 0 ou script non auto-supprimé), le dossier `APPS/<slug>` est supprimé et le code de sortie propagé — corriger la cause puis relancer la même commande.
+- Lance `INITIALISE.py "<nom>" --yes --force-slug <slug>` (mode auto, zéro question). **Retour arrière** : si INITIALISE échoue (code ≠ 0 ou script non auto-supprimé), le dossier `APPS/<slug>` est supprimé et le code de sortie propagé — corriger la cause puis relancer la même commande (l'indice de relance la rejoue telle que fournie). Retour arrière aussi si le certificat ne reflète pas la demande (`hub-app.yaml` doit déclarer `type: business`, `tool` avec `--tool`) : un template < 2.41.0 livre `tool` en mode auto → message « template ≥ 2.41.0 requis ».
 - Ajoute **ensuite** aux `.env` les overrides de chemin (car le Makefile est un niveau plus profond ; INITIALISE réécrit `.env`, ils doivent venir après) :
   ```
   HUB_STACK_DIR=../..
@@ -91,7 +91,7 @@ Commun aux deux chemins, **avant tout effet de bord** : exactement un argument p
 Le flux par défaut (Phase B) n'en a pas besoin : ne les mentionner que si l'utilisateur les demande explicitement.
 
 - **`--tool`** — outil interne (certificat Hub `spec.type: tool` au lieu de `business`) : `bash scripts/create_app.sh <slug> --tool` (Python uniquement ; template ≥ 2.41.0).
-- **`--profile fiche.json`** (livraison client : fiche client + licence) ou **`--interactive`** (questions guidées) : `bash scripts/create_app.sh <slug> --no-init`, puis `cd APPS/<slug> && python3 INITIALISE.py --profile fiche.json --yes` (ou `--interactive`).
+- **`--profile fiche.json`** (livraison client : fiche client + licence) ou **`--interactive`** (questions guidées) : `bash scripts/create_app.sh <slug> --no-init`, puis `cd APPS/<slug> && python3 INITIALISE.py --profile fiche.json --yes` (ou `--interactive`). ⚠ `INITIALISE.py` réécrit `.env` et efface les overrides de chemin ajoutés par `--no-init` : ré-ajouter ensuite `HUB_STACK_DIR=../..` et `HUB_MCP_SRC=../../hub-mcp/hub_mcp` si besoin (le Makefile les détecte sinon).
 
 ### Pour information — ce que fait INITIALISE (backend Python)
 

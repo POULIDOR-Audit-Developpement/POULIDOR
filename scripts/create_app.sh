@@ -53,6 +53,8 @@ Backend python (défaut) : copie le template HUBapp_TEMPLATE_base dans APPS/<slu
   --no-init : copie le template + overrides .env SANS lancer INITIALISE.py
               (options avancées, à lancer ensuite à la main dans APPS/<slug> :
               python3 INITIALISE.py --profile fiche.json --yes | --interactive).
+              INITIALISE réécrira .env : ré-ajouter les 2 lignes HUB_STACK_DIR /
+              HUB_MCP_SRC après, si besoin.
 
 Backend rust : génère l'app par le générateur v2 (HUBsocle/INITIALISE.py)
   (git init + commit 0.1.0, ports détectés libres).
@@ -90,6 +92,18 @@ HUB_MCP_SRC=../../hub-mcp/hub_mcp
 EOF
 }
 
+# Overrides impossibles à ajouter (.env non modifiable) : l'app est créée et
+# valide, on la conserve — mais l'échec est explicite, jamais une erreur bash
+# brute, et la marche à suivre est donnée.
+add_env_overrides() { # add_env_overrides
+  if ! append_env_overrides "$APP_DIR"; then
+    echo ""
+    echo "❌ App créée mais overrides .env non ajoutés — ajoutez manuellement HUB_STACK_DIR=../.. et HUB_MCP_SRC=../../hub-mcp/hub_mcp au .env :"
+    echo "   $APP_DIR/.env"
+    exit 1
+  fi
+}
+
 # Échec après la copie d'une app Python : retour arrière. Uniquement le dossier
 # que ce script vient de créer (jamais autre chose) — la relance est possible.
 rollback() { # rollback <code de sortie> <ligne de motif>…
@@ -100,12 +114,16 @@ rollback() { # rollback <code de sortie> <ligne de motif>…
   shift
   for line in "$@"; do echo "   $line"; done
   echo "   — retour arrière : APPS/$APP_NAME est supprimé."
-  echo "   Corrigez la cause ci-dessus puis relancez : bash scripts/create_app.sh $APP_NAME"
+  # La commande telle que fournie (--name, --tool…), prête à rejouer.
+  printf '   Corrigez la cause ci-dessus puis relancez : bash scripts/create_app.sh'
+  printf ' %q' "${ORIG_ARGS[@]}"
+  echo ""
   rm -rf "$APP_DIR"
   exit "$code"
 }
 
 # ── Arguments ────────────────────────────────────────────────────────────────
+ORIG_ARGS=("$@")    # commande telle que fournie, pour l'indice de relance
 BACKEND="python"
 DISPLAY_NAME=""
 NAME_SET=0          # --name fourni, à distinguer de sa valeur ("" ≠ absent)
@@ -176,7 +194,12 @@ esac
 APP_NAME="${POSITIONALS[0]}"
 
 # ── Slug : une seule règle pour les deux chemins, conforme au contrat Hub ────
-if ! echo "$APP_NAME" | grep -Eq '^[a-z][a-z0-9-]*[a-z0-9]$' || [ "${#APP_NAME}" -lt 3 ]; then
+# [[ =~ ]] compare la chaîne entière : un saut de ligne ne matche pas (alors
+# que `echo "$slug" | grep` ne voyait que la 1ʳᵉ ligne). Lettres énumérées, pas
+# de plage a-z : les plages dépendent de la locale (sous fr_FR.UTF-8, [a-z]
+# accepte « é »).
+SLUG_RE='^[abcdefghijklmnopqrstuvwxyz][abcdefghijklmnopqrstuvwxyz0123456789-]*[abcdefghijklmnopqrstuvwxyz0123456789]$'
+if ! [[ "$APP_NAME" =~ $SLUG_RE ]] || [ "${#APP_NAME}" -lt 3 ]; then
   echo "❌ slug invalide : '$APP_NAME'"
   echo "   lettre minuscule, puis a-z 0-9 -, 3 caractères min (contrat Hub)"
   exit 1
@@ -283,10 +306,11 @@ fi
 
 # ── --no-init : porte de sortie vers --profile / --interactive ──────────────
 if [ -n "$NO_INIT" ]; then
-  append_env_overrides "$APP_DIR"
+  add_env_overrides
   echo ""
   echo "✅ Application '$APP_NAME' creee dans APPS/$APP_NAME/"
   echo "   ➜ cd APPS/$APP_NAME && python INITIALISE.py"
+  echo "   ⚠ INITIALISE réécrira .env : ré-ajouter les 2 lignes HUB_STACK_DIR / HUB_MCP_SRC après, si besoin."
   exit 0
 fi
 
@@ -321,7 +345,7 @@ if ! grep -qE "^  type: $EXPECTED_TYPE\$" "$APP_DIR/hub-app.yaml"; then
     "hub-app.yaml : « ${OBTAINED:-absent} » obtenu, « type: $EXPECTED_TYPE » attendu."
 fi
 
-append_env_overrides "$APP_DIR"
+add_env_overrides
 
 echo ""
 echo "✅ Application '$APP_NAME' creee dans APPS/$APP_NAME/"

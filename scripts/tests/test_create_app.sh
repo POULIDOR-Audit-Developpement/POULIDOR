@@ -33,7 +33,10 @@
 #   10 --help · 12 option inconnue · 13 zéro/deux positionnels · 14d-f garde-fous
 #   du chemin Python · 18-21 option fournie sans valeur valable.
 # Revue de branche : 22 post-condition sur le certificat Hub (template ancien :
-#   `type: tool` livré sans --tool → retour arrière).
+#   `type: tool` livré sans --tool → retour arrière) · 23 slug avec saut de
+#   ligne · 24 overrides .env impossibles à ajouter (échec explicite, app
+#   conservée) · 17d indice de relance tel que fourni · 25 --name avec
+#   caractères spéciaux.
 #
 # Lancement : bash scripts/tests/test_create_app.sh
 # Fixture : faux méta-repo en dossier temporaire (<TMP>/meta) avec le script
@@ -110,7 +113,7 @@ cat > "$TEMPLATE/ACTIONS/PYTHON/INITIALISE.py" <<'PY'
 #    racine, comme _self_destruct — sauf variante :
 #      <TMP>/stub-sans-auto-suppression        : ne supprime rien, sort 0
 #      <TMP>/stub-sans-auto-suppression-racine : laisse le lanceur racine
-# 4. sort 0 — ou 3 quand le nom affiché vaut `Failme` (propagation du code).
+# 4. sort 0 — ou 3 quand le slug imposé vaut `failme` (propagation du code).
 import sys
 from pathlib import Path
 
@@ -138,6 +141,9 @@ else:
 manifest.write_text(content.replace("type: business", f"type: {kind}"), encoding="utf-8")
 if (tmp / "stub-sans-certificat").exists():
     manifest.unlink()
+#   <TMP>/stub-env-lecture-seule : .env en lecture seule (ajout impossible)
+if (tmp / "stub-env-lecture-seule").exists():
+    (root / ".env").chmod(0o444)
 
 if not (tmp / "stub-sans-auto-suppression").exists():
     targets = [root / "INITIALISE.sh", here]
@@ -145,7 +151,7 @@ if not (tmp / "stub-sans-auto-suppression").exists():
         targets.insert(0, root / "INITIALISE.py")
     for target in targets:
         target.unlink()
-sys.exit(3 if "Failme" in argv else 0)
+sys.exit(3 if slug == "failme" else 0)
 PY
 
 cat > "$META/HUBsocle/INITIALISE.py" <<'PY'
@@ -171,7 +177,7 @@ PY
 # variantes de stub désactivées.
 reset() {
   rm -rf "$APPS" "$TMP/argv.txt" "$TMP/stub-sans-auto-suppression" "$TMP/stub-sans-auto-suppression-racine" \
-    "$TMP/stub-template-ancien" "$TMP/stub-tool-ignore" "$TMP/stub-sans-certificat"
+    "$TMP/stub-template-ancien" "$TMP/stub-tool-ignore" "$TMP/stub-sans-certificat" "$TMP/stub-env-lecture-seule"
 }
 
 # run <args…> : exécute le script depuis la racine du faux méta-repo.
@@ -472,8 +478,18 @@ for backend in python rust; do
   reset
   run ab- "${ARGS[@]}"
   expect_slug_error ab-
+
+  # La plage a-z dépend de la locale : sous fr_FR.UTF-8, [a-z] accepte « é ».
+  # Le slug reste soumis au contrat Hub (ASCII), quelle que soit la locale.
+  DESC="cas 7 : aabé ($backend, accent, LC_ALL=fr_FR.UTF-8)"
+  reset
+  set +e
+  OUT="$(cd "$META" && LC_ALL=fr_FR.UTF-8 bash scripts/create_app.sh aabé "${ARGS[@]}" 2>&1)"
+  RC=$?
+  set -e
+  expect_slug_error aabé
 done
-pass "cas 7 — slug invalide (souligné, moins de 3 caractères, majuscule, tiret final) : exit 1, rien copié, aucun stub appelé — python et rust"
+pass "cas 7 — slug invalide (souligné, moins de 3 caractères, majuscule, tiret final, accent) : exit 1, rien copié, aucun stub appelé — python et rust"
 
 # ── Cas 8 : code de sortie du générateur propagé (exec) ──────────────────────
 DESC="cas 8 : failme --backend rust"
@@ -502,6 +518,7 @@ expect_usage
 grep -q -- '--backend python|rust' <<< "$OUT" || fail "$DESC : usage sans « --backend python|rust »."$'\n'"$OUT"
 grep -q -- '--tool' <<< "$OUT" || fail "$DESC : usage sans « --tool »."$'\n'"$OUT"
 grep -q -- '--no-init' <<< "$OUT" || fail "$DESC : usage sans « --no-init »."$'\n'"$OUT"
+grep -q -- 'INITIALISE réécrira .env' <<< "$OUT" || fail "$DESC : usage sans l'avertissement « INITIALISE réécrira .env » de --no-init."$'\n'"$OUT"
 [ ! -e "$APPS" ] || fail "$DESC : APPS/ créé malgré --help."
 [ ! -e "$TMP/argv.txt" ] || fail "$DESC : un stub a été appelé malgré --help."
 DESC="cas 10 : -h"
@@ -662,7 +679,8 @@ expect_env_overrides_only foo
 expect_initialise_kept foo
 [ ! -e "$TMP/argv.txt" ] || fail "$DESC : INITIALISE (stub) appelé malgré --no-init."
 grep -q 'cd APPS/foo && python INITIALISE.py' <<< "$OUT" || fail "$DESC : ancien message final absent."$'\n'"$OUT"
-pass "cas 16 — --no-init (Python) : template copié + overrides .env, INITIALISE non lancé et conservé, ancien message final"
+grep -q 'INITIALISE réécrira .env' <<< "$OUT" || fail "$DESC : avertissement « INITIALISE réécrira .env » absent du message final."$'\n'"$OUT"
+pass "cas 16 — --no-init (Python) : template copié + overrides .env, INITIALISE non lancé et conservé, ancien message final + avertissement (overrides réécrits par INITIALISE)"
 
 # Jamais avalé en silence : --tool ne serait jamais transmis sans INITIALISE.
 DESC="cas 16 : --tool --no-init <slug>"
@@ -706,6 +724,28 @@ run foo
 [ "$RC" -eq 1 ] || fail "$DESC : exit $RC, attendu 1 (INITIALISE.py racine toujours présent)."$'\n'"$OUT"
 expect_rollback foo "INITIALISE a échoué"
 pass "cas 17c — lanceur INITIALISE.py racine toujours présent après code 0 : retour arrière, exit 1"
+
+# 17d : l'indice de relance rejoue la commande telle que fournie (--name, --tool).
+DESC="cas 17d : indice de relance avec --name et --tool"
+reset
+seed_voisine
+run --name "Mon App" --tool failme
+[ "$RC" -eq 3 ] || fail "$DESC : exit $RC, attendu 3."$'\n'"$OUT"
+expect_rollback failme "INITIALISE a échoué"
+# L'indice, extrait tel quel de la sortie, rejoué : même échec, mêmes arguments.
+RELANCE="$(grep -E -o 'bash scripts/create_app\.sh .*$' <<< "$OUT" | tail -1)"
+[ -n "$RELANCE" ] || fail "$DESC : indice de relance introuvable dans la sortie."$'\n'"$OUT"
+rm -f "$TMP/argv.txt"
+set +e
+OUT2="$(cd "$META" && eval "$RELANCE" 2>&1)"
+RC2=$?
+set -e
+[ "$RC2" -eq 3 ] || fail "$DESC : l'indice rejoué donne exit $RC2, attendu 3 — commande : $RELANCE"$'\n'"$OUT2"
+[ -f "$TMP/argv.txt" ] || fail "$DESC : l'indice rejoué n'a pas appelé INITIALISE — commande : $RELANCE"
+[ "$(cat "$TMP/argv.txt")" = "$(printf 'INITIALISE.py\nMon App\n--yes\n--force-slug\nfailme\n--tool')" ] \
+  || fail "$DESC : l'indice rejoué ne transmet pas --name/--tool — commande : $RELANCE"$'\n'"obtenu : $(tr '\n' ' ' < "$TMP/argv.txt")"
+[ ! -e "$APPS/failme" ] || fail "$DESC : APPS/failme présent après l'indice rejoué."
+pass "cas 17d — indice de relance : la commande est rejouée telle que fournie (--name et --tool inclus)"
 
 # ── Cas 18-21 : option fournie sans valeur valable ───────────────────────────
 # Rien n'est avalé en silence : une option fournie est distinguée de sa valeur
@@ -860,6 +900,70 @@ run --tool bar
 [ "$RC" -eq 0 ] || fail_rc 0
 expect_certificat bar tool
 pass "cas 22d — certificat livré : slug imposé, type business (tool avec --tool)"
+
+# ── Cas 23 (revue de branche) : slug avec saut de ligne ──────────────────────
+# `echo "$slug" | grep` ne voyait que la 1ʳᵉ ligne : « foo\n » passait la
+# validation et créait « APPS/foo\n ». La règle s'applique à la chaîne entière.
+for backend in python rust; do
+  if [ "$backend" = rust ]; then ARGS=(--backend rust); else ARGS=(); fi
+  for slug in $'foo\n' $'foo\nbar'; do
+    DESC="cas 23 : slug $(printf '%q' "$slug") ($backend)"
+    reset
+    run "$slug" "${ARGS[@]}"
+    [ "$RC" -eq 1 ] || fail_rc 1
+    grep -q "slug invalide" <<< "$OUT" || fail "$DESC : message « slug invalide » absent."$'\n'"$OUT"
+    [ ! -e "$APPS" ] || fail "$DESC : APPS/ créé malgré l'erreur (contenu : $(find "$APPS" -mindepth 1 -printf '%P' | cat -A | tr '\n' ' '))."
+    [ ! -e "$TMP/argv.txt" ] || fail "$DESC : un stub a été appelé malgré l'erreur."
+  done
+done
+pass "cas 23 — slug avec saut de ligne (final ou interne) : exit 1, rien créé, aucun stub appelé — python et rust"
+
+# ── Cas 24 (revue de branche) : overrides .env impossibles à ajouter ─────────
+# L'app est créée (et initialisée) : elle est valide, on la conserve — mais
+# l'échec est explicite, jamais une erreur bash brute.
+expect_env_failure() { # expect_env_failure : message explicite, app conservée
+  grep -q "overrides .env non ajoutés" <<< "$OUT" || fail "$DESC : message « overrides .env non ajoutés » absent."$'\n'"$OUT"
+  grep -q 'HUB_STACK_DIR=\.\./\.\.' <<< "$OUT" || fail "$DESC : le message ne donne pas HUB_STACK_DIR=../.. à ajouter."$'\n'"$OUT"
+  grep -q 'HUB_MCP_SRC=\.\./\.\./hub-mcp/hub_mcp' <<< "$OUT" || fail "$DESC : le message ne donne pas HUB_MCP_SRC=../../hub-mcp/hub_mcp à ajouter."$'\n'"$OUT"
+  if grep -q "retour arrière" <<< "$OUT"; then fail "$DESC : retour arrière effectué — l'app est valide, elle doit être conservée."; fi
+  if grep -q "make sync-env && make up" <<< "$OUT"; then fail "$DESC : message final de succès affiché malgré l'échec."; fi
+  [ -f "$APPS/voisine/Makefile" ] || fail "$DESC : APPS/voisine/Makefile disparu."
+}
+
+DESC="cas 24a : .env en lecture seule après INITIALISE"
+reset
+seed_voisine
+touch "$TMP/stub-env-lecture-seule"
+run foo
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_copied foo
+expect_initialise_gone foo
+expect_certificat foo business
+expect_env_failure
+pass "cas 24a — .env non modifiable après INITIALISE : app valide conservée, message explicite (2 lignes à ajouter), exit 1"
+
+DESC="cas 24b : --no-init, .env du template en lecture seule"
+reset
+seed_voisine
+printf 'APP_NAME=__TEMPLATE__\n' > "$TEMPLATE/.env"
+chmod 444 "$TEMPLATE/.env"
+run --no-init foo
+rm -f "$TEMPLATE/.env"
+[ "$RC" -eq 1 ] || fail_rc 1
+expect_copied foo
+expect_initialise_kept foo
+expect_env_failure
+pass "cas 24b — --no-init, .env non modifiable : app conservée, message explicite, exit 1"
+
+# ── Cas 25 (revue de branche) : --name avec caractères spéciaux ──────────────
+DESC="cas 25 : --name avec caractères spéciaux"
+reset
+# shellcheck disable=SC2016  # single quotes voulues : $x ne doit pas être expansé
+run --name 'Gestion : factures $x "q"' foo
+[ "$RC" -eq 0 ] || fail_rc 0
+# shellcheck disable=SC2016
+expect_initialise_argv 'Gestion : factures $x "q"' --yes --force-slug foo
+pass "cas 25 — --name avec caractères spéciaux (:, dollar, guillemets doubles) transmis intact à INITIALISE"
 
 echo ""
 echo "🎉 Tous les tests passent."
