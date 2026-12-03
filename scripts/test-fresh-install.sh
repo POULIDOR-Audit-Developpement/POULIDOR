@@ -151,6 +151,16 @@ check "app-frontend" in_vm 'cd ~/POULIDOR/APPS/testapp && FRONT=$(grep -E "^FRON
 check "app-register-pending" in_vm 'cd ~/POULIDOR; PW=$(grep -E "^ADMIN_PASSWORD=" HUB_base/.env | cut -d= -f2); TOKEN=$(curl -sf -X POST http://localhost:8000/api/auth/login -H "Content-Type: application/json" -d "{\"username\": \"admin\", \"password\": \"$PW\"}" | python3 -c "import sys,json;print(json.load(sys.stdin)[\"access_token\"])"); curl -sL http://localhost:8000/api/apps/ -H "Authorization: Bearer $TOKEN" | grep -q "testapp"'
 check "app-approve" approve_app
 check "app-active" in_vm 'cd ~/POULIDOR; PW=$(grep -E "^ADMIN_PASSWORD=" HUB_base/.env | cut -d= -f2); TOKEN=$(curl -sf -X POST http://localhost:8000/api/auth/login -H "Content-Type: application/json" -d "{\"username\": \"admin\", \"password\": \"$PW\"}" | python3 -c "import sys,json;print(json.load(sys.stdin)[\"access_token\"])"); curl -sL http://localhost:8000/api/apps/ -H "Authorization: Bearer $TOKEN" | python3 -c "import sys,json; d=json.load(sys.stdin); apps=d if isinstance(d,list) else d.get(\"items\") or d.get(\"apps\"); a=[x for x in apps if x.get(\"slug\")==\"testapp\"][0]; exit(0 if a.get(\"approval_status\")==\"approved\" and a.get(\"is_active\") else 1)"'
+check "app-m2m-connected" in_vm 'cd ~/POULIDOR; PW=$(grep -E "^ADMIN_PASSWORD=" HUB_base/.env | cut -d= -f2); \
+    TOKEN=$(curl -sf --max-time 10 -X POST http://localhost:8000/api/auth/login -H "Content-Type: application/json" \
+      -d "{\"username\": \"admin\", \"password\": \"$PW\"}" \
+      | python3 -c "import sys,json;print(json.load(sys.stdin)[\"access_token\"])"); \
+    API_PORT=$(grep -E "^API_PORT=" APPS/testapp/.env | cut -d= -f2); \
+    for i in $(seq 1 60); do \
+      C=$(curl -s --max-time 10 -H "Authorization: Bearer $TOKEN" "http://localhost:${API_PORT}/api/apps/discover?force_refresh=true"); \
+      printf "%s" "$C" | python3 -c "import sys,json; d=json.load(sys.stdin); sys.exit(0 if d.get(\"cached_at\") else 1)" && exit 0; \
+      sleep 5; \
+    done; echo "dernière réponse discover: ${C:-<vide>}"; exit 1'
 
 # ── Bilan ──
 echo "" | tee -a "$RUN_DIR/report.txt"
