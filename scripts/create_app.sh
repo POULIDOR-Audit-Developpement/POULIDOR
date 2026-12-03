@@ -42,7 +42,7 @@ Usage: $0 <slug> [--backend python|rust] [--name "Nom affiché"] [--tool] [--no-
 Slug (les deux backends, contrat Hub) : ^[a-z][a-z0-9-]*[a-z0-9]\$, 3 caractères min
   (lettre minuscule, puis a-z 0-9 - ; pas de souligné). Ex. mon-app, factures.
   --name "Nom affiché" : nom affiché de l'app ; défaut = le slug humanisé
-  (ex. mon-app → Mon App).
+  (ex. mon-app → Mon App) ; ni guillemet double, ni antislash, ni saut de ligne.
 
 Backend python (défaut) : copie le template HUBapp_TEMPLATE_base dans APPS/<slug>
   (sans .git ni artefacts locaux), puis lance son INITIALISE.py en mode auto,
@@ -63,11 +63,21 @@ EOF
   exit "${1:-1}"
 }
 
-# --name fourni sans valeur valable (absente, vide ou commençant par -) :
-# jamais avalé en silence — message + usage, exit 1, avant tout effet de bord.
-reject_name() { # reject_name <valeur reçue>
-  echo "❌ --name doit être suivi d'un nom affiché non vide, ne commençant pas par - (reçu : '$1')."
-  usage
+# --name fourni sans valeur valable : absente, vide, commençant par -, ou
+# contenant un guillemet double, un antislash ou un saut de ligne (ils cassent
+# les fichiers où le nom est injecté : .env, hub-app.yaml, compose). Jamais avalé
+# en silence — message + usage, exit 1, avant tout effet de bord.
+check_name_value() { # check_name_value <valeur reçue>
+  case "$1" in
+    ''|-*)
+      echo "❌ --name doit être suivi d'un nom affiché non vide, ne commençant pas par - (reçu : '$1')."
+      usage
+      ;;
+    *$'"'*|*$'\\'*|*$'\n'*)
+      echo "❌ --name ne doit contenir ni guillemet double, ni antislash, ni saut de ligne (reçu : '$1')."
+      usage
+      ;;
+  esac
 }
 
 # Nom affiché par défaut d'un slug : mon-app → Mon App
@@ -147,18 +157,14 @@ while [ $# -gt 0 ]; do
       ;;
     --name)
       NAME_SET=1
-      [ $# -ge 2 ] || reject_name ""
-      case "$2" in
-        ''|-*) reject_name "$2" ;;
-      esac
+      [ $# -ge 2 ] || check_name_value ""
+      check_name_value "$2"
       DISPLAY_NAME="$2"
       shift 2
       ;;
     --name=*)
       NAME_SET=1
-      case "${1#--name=}" in
-        ''|-*) reject_name "${1#--name=}" ;;
-      esac
+      check_name_value "${1#--name=}"
       DISPLAY_NAME="${1#--name=}"
       shift
       ;;
@@ -334,12 +340,14 @@ fi
 # ── Post-condition : certificat Hub cohérent avec les options ────────────────
 # Le mode auto d'un template ancien (< 2.41.0) livre `type: tool` : l'app
 # métier serait enregistrée au Hub comme outil interne. Jamais en silence.
+# Tolérante à l'indentation et aux guillemets autour de la valeur.
 EXPECTED_TYPE="business"
 if [ -n "$TOOL" ]; then
   EXPECTED_TYPE="tool"
 fi
-if ! grep -qE "^  type: $EXPECTED_TYPE\$" "$APP_DIR/hub-app.yaml"; then
-  OBTAINED="$(awk '/^  type: /{sub(/^ +/, ""); print; exit}' "$APP_DIR/hub-app.yaml" 2>/dev/null || true)"
+TYPE_RE="^[[:space:]]*type:[[:space:]]*[\"']?(${EXPECTED_TYPE})[\"']?[[:space:]]*$"
+if ! grep -qEq "$TYPE_RE" "$APP_DIR/hub-app.yaml"; then
+  OBTAINED="$(awk '/^[[:space:]]*type:/{sub(/^[[:space:]]*/, ""); print; exit}' "$APP_DIR/hub-app.yaml" 2>/dev/null || true)"
   rollback 1 \
     "Certificat incohérent avec les options — template ≥ 2.41.0 requis (git submodule update --init HUBapp_TEMPLATE_base)." \
     "hub-app.yaml : « ${OBTAINED:-absent} » obtenu, « type: $EXPECTED_TYPE » attendu."

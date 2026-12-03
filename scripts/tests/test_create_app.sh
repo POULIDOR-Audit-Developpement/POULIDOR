@@ -37,6 +37,8 @@
 #   ligne · 24 overrides .env impossibles à ajouter (échec explicite, app
 #   conservée) · 17d indice de relance tel que fourni · 25 --name avec
 #   caractères spéciaux.
+# Contre-revue : 26 --name refusé avec guillemet double, antislash ou saut de
+#   ligne · 27 post-condition tolérante à l'indentation et aux guillemets.
 #
 # Lancement : bash scripts/tests/test_create_app.sh
 # Fixture : faux méta-repo en dossier temporaire (<TMP>/meta) avec le script
@@ -132,13 +134,21 @@ content = (root / ".env.example").read_text(encoding="utf-8")
 #   <TMP>/stub-template-ancien  : type `tool` même sans --tool (template < 2.41.0)
 #   <TMP>/stub-tool-ignore      : type `business` même avec --tool
 #   <TMP>/stub-sans-certificat  : hub-app.yaml supprimé
+#   <TMP>/stub-certificat-guillemets : type entre guillemets (« type: "…" »)
+#   <TMP>/stub-certificat-indent4    : type indenté de 4 espaces
 manifest = root / "hub-app.yaml"
 content = manifest.read_text(encoding="utf-8").replace("slug: mon-app", f"slug: {slug}")
 if "--tool" in argv:
     kind = "business" if (tmp / "stub-tool-ignore").exists() else "tool"
 else:
     kind = "tool" if (tmp / "stub-template-ancien").exists() else "business"
-manifest.write_text(content.replace("type: business", f"type: {kind}"), encoding="utf-8")
+line = f"type: {kind}"
+if (tmp / "stub-certificat-guillemets").exists():
+    line = f'type: "{kind}"'
+content = content.replace("type: business", line)
+if (tmp / "stub-certificat-indent4").exists():
+    content = content.replace("\n  type: ", "\n    type: ")
+manifest.write_text(content, encoding="utf-8")
 if (tmp / "stub-sans-certificat").exists():
     manifest.unlink()
 #   <TMP>/stub-env-lecture-seule : .env en lecture seule (ajout impossible)
@@ -177,7 +187,8 @@ PY
 # variantes de stub désactivées.
 reset() {
   rm -rf "$APPS" "$TMP/argv.txt" "$TMP/stub-sans-auto-suppression" "$TMP/stub-sans-auto-suppression-racine" \
-    "$TMP/stub-template-ancien" "$TMP/stub-tool-ignore" "$TMP/stub-sans-certificat" "$TMP/stub-env-lecture-seule"
+    "$TMP/stub-template-ancien" "$TMP/stub-tool-ignore" "$TMP/stub-sans-certificat" "$TMP/stub-env-lecture-seule" \
+    "$TMP/stub-certificat-guillemets" "$TMP/stub-certificat-indent4"
 }
 
 # run <args…> : exécute le script depuis la racine du faux méta-repo.
@@ -519,6 +530,7 @@ grep -q -- '--backend python|rust' <<< "$OUT" || fail "$DESC : usage sans « --b
 grep -q -- '--tool' <<< "$OUT" || fail "$DESC : usage sans « --tool »."$'\n'"$OUT"
 grep -q -- '--no-init' <<< "$OUT" || fail "$DESC : usage sans « --no-init »."$'\n'"$OUT"
 grep -q -- 'INITIALISE réécrira .env' <<< "$OUT" || fail "$DESC : usage sans l'avertissement « INITIALISE réécrira .env » de --no-init."$'\n'"$OUT"
+grep -q 'ni guillemet double' <<< "$OUT" || fail "$DESC : usage sans la règle sur les caractères refusés dans --name."$'\n'"$OUT"
 [ ! -e "$APPS" ] || fail "$DESC : APPS/ créé malgré --help."
 [ ! -e "$TMP/argv.txt" ] || fail "$DESC : un stub a été appelé malgré --help."
 DESC="cas 10 : -h"
@@ -956,14 +968,100 @@ expect_env_failure
 pass "cas 24b — --no-init, .env non modifiable : app conservée, message explicite, exit 1"
 
 # ── Cas 25 (revue de branche) : --name avec caractères spéciaux ──────────────
+# Transmit intact. Le guillemet double est refusé depuis la contre-revue
+# (cas 26) : l'échantillon garde les autres caractères gênants.
 DESC="cas 25 : --name avec caractères spéciaux"
 reset
 # shellcheck disable=SC2016  # single quotes voulues : $x ne doit pas être expansé
-run --name 'Gestion : factures $x "q"' foo
+run --name 'Gestion : factures $x (lot 2) & divers' foo
 [ "$RC" -eq 0 ] || fail_rc 0
 # shellcheck disable=SC2016
-expect_initialise_argv 'Gestion : factures $x "q"' --yes --force-slug foo
-pass "cas 25 — --name avec caractères spéciaux (:, dollar, guillemets doubles) transmis intact à INITIALISE"
+expect_initialise_argv 'Gestion : factures $x (lot 2) & divers' --yes --force-slug foo
+pass "cas 25 — --name avec caractères spéciaux (:, dollar, esperluette, parenthèses) transmis intact à INITIALISE"
+
+# ── Cas 26 (contre-revue) : --name avec caractères refusés ───────────────────
+# Guillemet double, antislash, saut de ligne : ils cassent les fichiers où le
+# nom est injecté (.env, hub-app.yaml, compose). Refusés avant tout effet de
+# bord, sur les deux chemins, dans les deux formes (--name X, --name=X).
+expect_name_chars_error() { # expect_name_chars_error <slug>
+  [ "$RC" -eq 1 ] || fail_rc 1
+  expect_usage
+  expect_option_error "--name"
+  grep -q "ni guillemet double, ni antislash, ni saut de ligne" <<< "$OUT" \
+    || fail "$DESC : le message ne cite pas les caractères refusés."$'\n'"$OUT"
+  expect_no_side_effect "$1"
+}
+
+DESC="cas 26 : --name 'Mon \"App\"' foo (guillemet double)"
+reset
+run --name 'Mon "App"' foo
+expect_name_chars_error foo
+
+DESC="cas 26 : --name 'Mon \\App' foo (antislash)"
+reset
+run --name 'Mon \App' foo
+expect_name_chars_error foo
+
+# shellcheck disable=SC2016  # single quotes voulues : \n est un vrai saut de ligne ($'…')
+DESC="cas 26 : --name \$'Mon\\nApp' foo (saut de ligne)"
+reset
+run --name $'Mon\nApp' foo
+expect_name_chars_error foo
+
+DESC="cas 26 : --name='Mon \\App' foo (forme --name=)"
+reset
+run --name='Mon \App' foo
+expect_name_chars_error foo
+
+DESC="cas 26 : --backend rust --name 'Mon \"App\"' foo (guillemet double)"
+reset
+run --backend rust --name 'Mon "App"' foo
+expect_name_chars_error foo
+pass "cas 26 — --name avec guillemet double, antislash ou saut de ligne : usage, exit 1, aucun effet de bord — python (formes --name X et --name=X) et rust"
+
+# ── Cas 27 (contre-revue) : post-condition tolérante ────────────────────────
+# Le certificat peut être réécrit avec une autre indentation ou la valeur entre
+# guillemets (sérialiseur YAML) : la post-condition ne doit pas refuser une app
+# saine — mais toujours un type non demandé.
+expect_certificat_line() { # expect_certificat_line <slug> <ligne exacte>
+  grep -qxF "$2" "$APPS/$1/hub-app.yaml" \
+    || fail "$DESC : la variante du stub n'a pas produit la ligne « $2 » (le cas passerait pour la mauvaise raison)."$'\n'"$(cat "$APPS/$1/hub-app.yaml")"
+}
+
+DESC="cas 27a : type: \"business\" (entre guillemets)"
+reset
+touch "$TMP/stub-certificat-guillemets"
+run foo
+[ "$RC" -eq 0 ] || fail_rc 0
+expect_certificat_line foo '  type: "business"'
+expect_env_ready foo
+pass "cas 27a — type entre guillemets (« type: \"business\" ») : app livrée, exit 0"
+
+DESC="cas 27b : type indenté de 4 espaces"
+reset
+touch "$TMP/stub-certificat-indent4"
+run foo
+[ "$RC" -eq 0 ] || fail_rc 0
+expect_certificat_line foo '    type: business'
+expect_env_ready foo
+pass "cas 27b — type indenté de 4 espaces : app livrée, exit 0"
+
+DESC="cas 27c : type: \"tool\" sans --tool"
+reset
+seed_voisine
+touch "$TMP/stub-template-ancien" "$TMP/stub-certificat-guillemets"
+run foo
+[ "$RC" -eq 1 ] || fail "$DESC : exit $RC, attendu 1 (type tool, même entre guillemets, sans --tool)."$'\n'"$OUT"
+expect_rollback foo "incohérent avec les options"
+pass "cas 27c — type: \"tool\" sans --tool (guillemets) : retour arrière, exit 1"
+
+DESC="cas 27d : --tool avec type: \"tool\""
+reset
+touch "$TMP/stub-certificat-guillemets"
+run --tool bar
+[ "$RC" -eq 0 ] || fail_rc 0
+expect_certificat_line bar '  type: "tool"'
+pass "cas 27d --tool avec type entre guillemets : app livrée, exit 0"
 
 echo ""
 echo "🎉 Tous les tests passent."
