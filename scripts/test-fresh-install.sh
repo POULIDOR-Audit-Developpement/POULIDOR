@@ -140,7 +140,9 @@ check "socle-build" in_vm 'cd ~/POULIDOR && ./hubctl socle build'
 check "app-create" in_vm 'cd ~/POULIDOR && bash scripts/create_app.sh testapp'
 # État attendu d'une app prête : INITIALISE auto-supprimé, certificat Hub
 # personnalisé (slug, type business), .env réécrit + overrides de chemin.
-check "app-init" in_vm 'cd ~/POULIDOR/APPS/testapp && [ ! -f INITIALISE.py ] && grep -q "^  slug: testapp$" hub-app.yaml && grep -q "type: business" hub-app.yaml && grep -q "^APP_SLUG=testapp$" .env && grep -q "^HUB_STACK_DIR=\.\./\.\.$" .env'
+# Garde-fou « écran blanc » : en mode clean, la route de démo doit être retirée du
+# router (déclaration ET référence) tandis que la route callback du Hub est conservée.
+check "app-init" in_vm 'cd ~/POULIDOR/APPS/testapp && [ ! -f INITIALISE.py ] && grep -q "^  slug: testapp$" hub-app.yaml && grep -q "type: business" hub-app.yaml && grep -q "^APP_SLUG=testapp$" .env && grep -q "^HUB_STACK_DIR=\.\./\.\.$" .env && ! grep -q demoFormRoute frontend/src/router.js && grep -q callbackRoute frontend/src/router.js'
 # Whitelist du subnet VM + recreate hub-api (docker compose restart ne recharge
 # pas le .env — découverte #8) + attente du retour de santé (le recreate
 # interrompt le service quelques secondes)
