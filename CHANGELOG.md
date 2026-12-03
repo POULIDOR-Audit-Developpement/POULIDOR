@@ -1,3 +1,11 @@
+## [0.92.1] - 3 décembre 2026
+
+### ⚡ Perf page « Mises à jour » : ~11 s → ~2 s — pointeurs HUB_base 3.123.1 + hubctl_src 0.28.2
+- L'ouverture de l'onglet Mises à jour du Hub prenait ~11 s à s'afficher : le front forçait `?refresh=1` à chaque affichage et la collecte hôte enchaînait 7 `git fetch` réseau **séquentiels** (~1,7 s chacun) + ~48 subprocess git.
+- Pointeur **hubctl_src 0.28.2** : `collect_update_status` parallélisée (`ThreadPoolExecutor` borné, contrats et shape inchangés) — cache froid et `refresh=1` mesurés à **1,87 s** (×5,9), cache chaud 6 ms ; test de concurrence `test_status_collect_parallel` (TDD, suite 1132 passed).
+- Pointeur **HUB_base 3.123.1** : l'ouverture de l'onglet (et le point navbar) est servie par le cache hôte TTL 60 s ; `refresh=1` réservé à « Vérifier maintenant » et au post-job ; cache-busting `?v=3.123.1` resynchronisé, front reconstruit et vérifié servi.
+- Détail : CHANGELOG de chaque composant.
+
 ## [0.92.0] - 3 décembre 2026
 
 ### ⚡ Création d'app : « Python ou Rust ? » puis une seule commande — pointeurs template 2.41.0 + HUBsocle 2.45.1
