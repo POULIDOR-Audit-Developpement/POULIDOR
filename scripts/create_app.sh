@@ -14,7 +14,9 @@
 #   outil interne), puis ajoute les overrides de chemin dans .env — après,
 #   car INITIALISE réécrit .env depuis .env.example. Si INITIALISE échoue
 #   (code ≠ 0 ou script non auto-supprimé) : retour arrière, le dossier
-#   APPS/<slug> est supprimé et le code de sortie est propagé.
+#   APPS/<slug> est supprimé et le code de sortie est propagé. Post-condition :
+#   hub-app.yaml doit déclarer `type: business` (`tool` avec --tool) — sinon
+#   retour arrière, exit 1 (template ≥ 2.41.0 requis).
 #   --no-init : copie + overrides .env sans lancer INITIALISE.py (options
 #   avancées --profile / --interactive, lancées ensuite à la main).
 # - backend rust : délègue au générateur v2 (HUBsocle/INITIALISE.py), qui crée
@@ -86,6 +88,21 @@ append_env_overrides() { # append_env_overrides <dossier app>
 HUB_STACK_DIR=../..
 HUB_MCP_SRC=../../hub-mcp/hub_mcp
 EOF
+}
+
+# Échec après la copie d'une app Python : retour arrière. Uniquement le dossier
+# que ce script vient de créer (jamais autre chose) — la relance est possible.
+rollback() { # rollback <code de sortie> <ligne de motif>…
+  local code="$1"
+  shift
+  echo ""
+  echo "❌ $1"
+  shift
+  for line in "$@"; do echo "   $line"; done
+  echo "   — retour arrière : APPS/$APP_NAME est supprimé."
+  echo "   Corrigez la cause ci-dessus puis relancez : bash scripts/create_app.sh $APP_NAME"
+  rm -rf "$APP_DIR"
+  exit "$code"
 }
 
 # ── Arguments ────────────────────────────────────────────────────────────────
@@ -284,15 +301,24 @@ INIT_RC=0
 
 if [ "$INIT_RC" -ne 0 ] || [ -e "$APP_DIR/INITIALISE.py" ] \
   || [ -e "$APP_DIR/ACTIONS/PYTHON/INITIALISE.py" ]; then
-  echo ""
-  echo "❌ INITIALISE a échoué — retour arrière : APPS/$APP_NAME est supprimé."
-  echo "   Corrigez la cause ci-dessus puis relancez : bash scripts/create_app.sh $APP_NAME"
-  # Uniquement le dossier que ce script vient de créer : la relance est possible.
-  rm -rf "$APP_DIR"
   if [ "$INIT_RC" -eq 0 ]; then
     INIT_RC=1   # annulé sans code d'erreur
   fi
-  exit "$INIT_RC"
+  rollback "$INIT_RC" "INITIALISE a échoué (code $INIT_RC)."
+fi
+
+# ── Post-condition : certificat Hub cohérent avec les options ────────────────
+# Le mode auto d'un template ancien (< 2.41.0) livre `type: tool` : l'app
+# métier serait enregistrée au Hub comme outil interne. Jamais en silence.
+EXPECTED_TYPE="business"
+if [ -n "$TOOL" ]; then
+  EXPECTED_TYPE="tool"
+fi
+if ! grep -qE "^  type: $EXPECTED_TYPE\$" "$APP_DIR/hub-app.yaml"; then
+  OBTAINED="$(awk '/^  type: /{sub(/^ +/, ""); print; exit}' "$APP_DIR/hub-app.yaml" 2>/dev/null || true)"
+  rollback 1 \
+    "Certificat incohérent avec les options — template ≥ 2.41.0 requis (git submodule update --init HUBapp_TEMPLATE_base)." \
+    "hub-app.yaml : « ${OBTAINED:-absent} » obtenu, « type: $EXPECTED_TYPE » attendu."
 fi
 
 append_env_overrides "$APP_DIR"

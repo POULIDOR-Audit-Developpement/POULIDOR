@@ -32,6 +32,8 @@
 #   Python) · 4 backend inconnu · 5 sans argument · 6 APPS/<slug> existant ·
 #   10 --help · 12 option inconnue · 13 zéro/deux positionnels · 14d-f garde-fous
 #   du chemin Python · 18-21 option fournie sans valeur valable.
+# Revue de branche : 22 post-condition sur le certificat Hub (template ancien :
+#   `type: tool` livré sans --tool → retour arrière).
 #
 # Lancement : bash scripts/tests/test_create_app.sh
 # Fixture : faux méta-repo en dossier temporaire (<TMP>/meta) avec le script
@@ -63,6 +65,18 @@ echo "# MAIN-TEMPLATE" > "$TEMPLATE/backend/main.py"
 # Comme le vrai template : un .env.example, pas de .env (c'est INITIALISE qui
 # crée le .env).
 printf 'APP_SLUG=mon-app\nAPP_NAME=Mon Application\n' > "$TEMPLATE/.env.example"
+# Certificat Hub du template (forme réelle : slug et type indentés de 2 espaces).
+cat > "$TEMPLATE/hub-app.yaml" <<'EOF'
+apiVersion: hub.poulidor/v1
+kind: HubApp
+metadata:
+  name: Mon Application
+  slug: mon-app
+  description: Template d'application avec authentification Hub
+spec:
+  type: business
+  healthCheck: /api/health
+EOF
 # Artefacts locaux du template (jamais suivis par git) : à ne pas copier.
 mkdir -p "$TEMPLATE/frontend/node_modules" "$TEMPLATE/frontend/dist" \
   "$TEMPLATE/.worktrees" "$TEMPLATE/__pycache__" "$TEMPLATE/.pytest_cache" "$TEMPLATE/.git"
@@ -110,6 +124,21 @@ slug = argv[argv.index("--force-slug") + 1]
 content = (root / ".env.example").read_text(encoding="utf-8")
 (root / ".env").write_text(content.replace("APP_SLUG=mon-app", f"APP_SLUG={slug}"), encoding="utf-8")
 
+# Certificat Hub (comme update_hub_app_manifest) : slug imposé, type `tool` avec
+# --tool (template ≥ 2.41.0), `business` sinon. Variantes :
+#   <TMP>/stub-template-ancien  : type `tool` même sans --tool (template < 2.41.0)
+#   <TMP>/stub-tool-ignore      : type `business` même avec --tool
+#   <TMP>/stub-sans-certificat  : hub-app.yaml supprimé
+manifest = root / "hub-app.yaml"
+content = manifest.read_text(encoding="utf-8").replace("slug: mon-app", f"slug: {slug}")
+if "--tool" in argv:
+    kind = "business" if (tmp / "stub-tool-ignore").exists() else "tool"
+else:
+    kind = "tool" if (tmp / "stub-template-ancien").exists() else "business"
+manifest.write_text(content.replace("type: business", f"type: {kind}"), encoding="utf-8")
+if (tmp / "stub-sans-certificat").exists():
+    manifest.unlink()
+
 if not (tmp / "stub-sans-auto-suppression").exists():
     targets = [root / "INITIALISE.sh", here]
     if not (tmp / "stub-sans-auto-suppression-racine").exists():
@@ -141,7 +170,8 @@ PY
 # Chaque cas repart d'un APPS/ absent, d'une trace de stub absente et des
 # variantes de stub désactivées.
 reset() {
-  rm -rf "$APPS" "$TMP/argv.txt" "$TMP/stub-sans-auto-suppression" "$TMP/stub-sans-auto-suppression-racine"
+  rm -rf "$APPS" "$TMP/argv.txt" "$TMP/stub-sans-auto-suppression" "$TMP/stub-sans-auto-suppression-racine" \
+    "$TMP/stub-template-ancien" "$TMP/stub-tool-ignore" "$TMP/stub-sans-certificat"
 }
 
 # run <args…> : exécute le script depuis la racine du faux méta-repo.
@@ -281,13 +311,22 @@ seed_voisine() {
   echo "# MAKEFILE-VOISINE" > "$APPS/voisine/Makefile"
 }
 
-# expect_rollback <slug> : INITIALISE a échoué → message explicite, dossier
-# retiré, app voisine intacte.
-expect_rollback() { # expect_rollback <slug>
-  grep -q "INITIALISE a échoué" <<< "$OUT" || fail "$DESC : message « INITIALISE a échoué » absent."$'\n'"$OUT"
+# expect_rollback <slug> <motif> : INITIALISE a échoué (motif = fragment du
+# message d'échec) → message explicite, dossier retiré, app voisine intacte.
+expect_rollback() { # expect_rollback <slug> <motif>
+  grep -q "$2" <<< "$OUT" || fail "$DESC : message « $2 » absent."$'\n'"$OUT"
   grep -q "retour arrière" <<< "$OUT" || fail "$DESC : message « retour arrière » absent."$'\n'"$OUT"
   [ ! -e "$APPS/$1" ] || fail "$DESC : APPS/$1 toujours présent — pas de retour arrière (relance impossible)."
   [ -f "$APPS/voisine/Makefile" ] || fail "$DESC : APPS/voisine/Makefile disparu — le retour arrière doit ne toucher que APPS/$1."
+}
+
+# expect_certificat <slug> <type> : certificat Hub de l'app livrée — slug imposé
+# et type attendu (business, ou tool avec --tool).
+expect_certificat() { # expect_certificat <slug> <type>
+  local manifest="$APPS/$1/hub-app.yaml"
+  [ -f "$manifest" ] || fail "$DESC : APPS/$1/hub-app.yaml absent."
+  grep -q "^  slug: $1\$" "$manifest" || fail "$DESC : hub-app.yaml sans « slug: $1 »."$'\n'"$(cat "$manifest")"
+  grep -q "^  type: $2\$" "$manifest" || fail "$DESC : hub-app.yaml sans « type: $2 »."$'\n'"$(cat "$manifest")"
 }
 
 # ── Cas 1 : <slug> seul → INITIALISE lancé par le script, app prête ─────────
@@ -644,7 +683,7 @@ seed_voisine
 run failme
 [ "$RC" -eq 3 ] || fail "$DESC : exit $RC, attendu 3 (code de INITIALISE propagé)."$'\n'"$OUT"
 expect_initialise_argv Failme --yes --force-slug failme
-expect_rollback failme
+expect_rollback failme "INITIALISE a échoué"
 pass "cas 17a — INITIALISE en échec (code 3) : retour arrière (APPS/failme absent, voisine intacte), exit 3 propagé"
 
 # 17b : « annulation » code 0 sans auto-suppression → échec quand même.
@@ -655,7 +694,7 @@ touch "$TMP/stub-sans-auto-suppression"
 run foo
 [ "$RC" -eq 1 ] || fail "$DESC : exit $RC, attendu 1 (INITIALISE.py toujours présent = échec, même avec code 0)."$'\n'"$OUT"
 expect_initialise_argv Foo --yes --force-slug foo
-expect_rollback foo
+expect_rollback foo "INITIALISE a échoué"
 pass "cas 17b — INITIALISE exit 0 sans auto-suppression : retour arrière, exit 1"
 
 # 17c : seule la cible ACTIONS/PYTHON disparaît, le lanceur racine reste.
@@ -665,7 +704,7 @@ seed_voisine
 touch "$TMP/stub-sans-auto-suppression-racine"
 run foo
 [ "$RC" -eq 1 ] || fail "$DESC : exit $RC, attendu 1 (INITIALISE.py racine toujours présent)."$'\n'"$OUT"
-expect_rollback foo
+expect_rollback foo "INITIALISE a échoué"
 pass "cas 17c — lanceur INITIALISE.py racine toujours présent après code 0 : retour arrière, exit 1"
 
 # ── Cas 18-21 : option fournie sans valeur valable ───────────────────────────
@@ -767,6 +806,60 @@ run foo --backend
 expect_usage
 expect_no_side_effect foo
 pass "cas 21 — --backend vide, --backend= ou sans valeur : usage, exit 1, aucun effet de bord"
+
+# ── Cas 22 (revue de branche) : post-condition sur le certificat Hub ──────────
+# Le mode auto d'un template ancien (< 2.41.0) livre `type: tool` : une app
+# métier enregistrée au Hub comme outil interne est l'anti-objectif. Le
+# certificat produit doit refléter la demande — business, sauf --tool — sinon
+# retour arrière, jamais une app livrée en silence.
+
+# 22a : template ancien, pas de --tool → type tool obtenu.
+DESC="cas 22a : template ancien — type tool livré sans --tool"
+reset
+seed_voisine
+touch "$TMP/stub-template-ancien"
+run foo
+[ "$RC" -eq 1 ] || fail "$DESC : exit $RC, attendu 1 (certificat type tool livré sans --tool)."$'\n'"$OUT"
+expect_initialise_argv Foo --yes --force-slug foo
+expect_rollback foo "incohérent avec les options"
+grep -q "template ≥ 2.41.0 requis" <<< "$OUT" || fail "$DESC : le message ne cite pas « template ≥ 2.41.0 requis »."$'\n'"$OUT"
+grep -q "git submodule update --init HUBapp_TEMPLATE_base" <<< "$OUT" || fail "$DESC : le message ne donne pas la commande de mise à jour du template."$'\n'"$OUT"
+if grep -q "make sync-env && make up" <<< "$OUT"; then fail "$DESC : message final de succès affiché malgré le certificat incohérent."; fi
+pass "cas 22a — template ancien (type tool sans --tool) : message « certificat incohérent — template ≥ 2.41.0 requis », retour arrière, exit 1"
+
+# 22b : --tool demandé, type business obtenu → même refus.
+DESC="cas 22b : --tool demandé — type business livré"
+reset
+seed_voisine
+touch "$TMP/stub-tool-ignore"
+run --tool foo
+[ "$RC" -eq 1 ] || fail "$DESC : exit $RC, attendu 1 (type business livré alors que --tool est demandé)."$'\n'"$OUT"
+expect_initialise_argv Foo --yes --force-slug foo --tool
+expect_rollback foo "incohérent avec les options"
+pass "cas 22b — --tool demandé mais type business livré : retour arrière, exit 1"
+
+# 22c : certificat absent de l'app « initialisée » → même refus.
+DESC="cas 22c : hub-app.yaml absent après INITIALISE"
+reset
+seed_voisine
+touch "$TMP/stub-sans-certificat"
+run foo
+[ "$RC" -eq 1 ] || fail "$DESC : exit $RC, attendu 1 (app livrée sans certificat Hub)."$'\n'"$OUT"
+expect_rollback foo "incohérent avec les options"
+pass "cas 22c — hub-app.yaml absent après INITIALISE : retour arrière, exit 1"
+
+# 22d : état livré, template à jour — le certificat reflète la demande.
+DESC="cas 22d : certificat livré sans --tool (business)"
+reset
+run foo
+[ "$RC" -eq 0 ] || fail_rc 0
+expect_certificat foo business
+DESC="cas 22d : certificat livré avec --tool (tool)"
+reset
+run --tool bar
+[ "$RC" -eq 0 ] || fail_rc 0
+expect_certificat bar tool
+pass "cas 22d — certificat livré : slug imposé, type business (tool avec --tool)"
 
 echo ""
 echo "🎉 Tous les tests passent."
