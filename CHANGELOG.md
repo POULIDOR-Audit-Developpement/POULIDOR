@@ -1,3 +1,15 @@
+## [0.92.3] - 4 décembre 2026
+
+### ⚡ Pointeurs HUBsocle 2.45.2 + HUB_base 3.123.3 : fin du mint M2M 401 post ré-enregistrement + fin des 500 telemetry sur les apps rebuildées
+- Pointeur **HUBsocle 2.45.2** : pin `opentelemetry-api==1.45.3` — otel-api **1.46.0** (dep transitive flottante `>=1.44.0` de fastapi, résolue à chaque build) a passé `version`/`logger_provider` en keyword-only sur `opentelemetry._logs.get_logger` → `TypeError` à **chaque requête** (middleware telemetry de fastapi), avec fastapi 0.162.4 comme 0.165.1. Une app du parc rebuildée le 04/12/2026 a servi 500 sur `/`, `/api/health` et `/docs` dès le boot (Hub « hors ligne ») ; les images construites avant otel 1.46 restaient saines. Détail : CHANGELOG HUBsocle.
+- Pointeur **HUB_base 3.123.3** : la rotation du secret M2M du register (jeton propriétaire sans marqueur idempotent) mettait à jour `client_secret_hash` en DB **sans réécrire** `secrets/service_accounts/sa_<slug>.env` — secret fichier ≠ hash DB, `verify_password` False, mint 401 en boucle, app « hors ligne » malgré le Hub (fix : `save_service_account_credentials` après le commit, parité T1/regenerate-secret ; RED prouvé, backend 2348 passed). Détail : CHANGELOG HUB_base.
+- Contexte incident 04/12/2026 : app rebuildée → 500 telemetry (otel 1.46) → re-déploiements et ré-enregistrements en cascade → deadlock credentials (bug rotation) → app « hors ligne » sur le Hub ~2 h. App rétablie en 0.40.8 + réinscription saine ; les deux fixes composants empêchent la récurrence.
+
+| Pointeur | Version | Contenu |
+|----------|---------|---------|
+| **HUBsocle** | 2.45.1 → 2.45.2 | Pin opentelemetry-api==1.45.3 (telemetry fastapi + otel 1.46 = 500 par requête) |
+| **HUB_base** | 3.123.2 → 3.123.3 | Rotation du secret M2M : le fichier secrets est resynchronisé (fin du mint 401 post ré-enregistrement) |
+
 ## [0.92.2] - 3 décembre 2026
 
 ### ⚡ VPN : durée de dernière connexion compacte — pointeur HUB_base 3.123.2
