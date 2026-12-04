@@ -1,3 +1,8 @@
+## [0.92.4] - 4 décembre 2026
+
+### ⚡ Pointeur HUBsocle 2.46.0 : `useAuth().renewFromHub()` — re-délivrance silencieuse du token via le lancement HUB
+- Pointeur **HUBsocle 2.45.2 → 2.46.0** : nouvelle API publique `renewFromHub()` dans l'AuthContext — à l'expiration du jeton, re-délivrance silencieuse via `POST /api/auth/apps/{slug}/launch` (access + refresh frais) **avant** le `logout()` de repli ; la session OIDC du Hub (~8 h) n'est plus tuée en plein travail (jetons d'app à 30 min, longs traitements). Porté de l'app Contrôle-TG (prod 04/12/2026). Détail : CHANGELOG HUBsocle.
+
 ## [0.92.3] - 4 décembre 2026
 
 ### ⚡ Pointeurs HUBsocle 2.45.2 + HUB_base 3.123.3 : fin du mint M2M 401 post ré-enregistrement + fin des 500 telemetry sur les apps rebuildées
