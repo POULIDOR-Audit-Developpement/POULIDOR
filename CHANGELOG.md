@@ -1,3 +1,11 @@
+## [0.93.1] - 5 décembre 2026
+
+### ⚡ Guide installation : corrections issues de la validation banc (16 commandes testées)
+- **Correction** : la commande de dépannage `./hubctl app status` n'existe pas (hubctl n'offre que `app install`/`app remove`) — remplacée par `./hubctl doctor` (état par app, validé banc).
+- **Précision** : `make logs` d'une app est un flux temps réel (`logs -f`, sortie Ctrl+C) — documenté.
+- **Ajout** : ligne de dépannage « port is already allocated » (projet Compose fantôme — cas réel rencontré sur banc) + ligne de timing `hubctl app install` ≈ 30 s par app (mesuré : 2 apps installées en 57 s).
+- Validation banc du 05/12/2026 (Linux Mint 22.3, parc vivant : Hub 3.123.3 + 37 apps) : les 16 commandes du guide testées une à une — clone, `install.sh` ré-entrant (RC=0, idempotent), doctor, health, CA, credentials, `app install` multi-URL, `create_app.sh` une commande (INITIALISE auto), `hub.sh status`, logs, `start prod` (37 apps), routine officielle `update hub` / `update all` (36 apps à jour ; les 3 signalements = états réels du banc, remèdes affichés).
+
 ## [0.93.0] - 5 décembre 2026
 
 ### ⚡ Guide admin « Installer le Hub » + temps d'installation mesurés
