@@ -121,6 +121,7 @@ bash scripts/create_app.sh &lt;slug&gt;</pre></div>
     <tr><td>Hub installé et sain (clone → healthcheck OK)</td><td>≈ 7 min</td><td>Hub utilisable juste après <code>install.sh</code>.</td></tr>
     <tr><td>Build image socle (<code>hubctl socle build</code>)</td><td>5 min</td><td>Une seule fois, avant la première app (mesuré : 4 min 56 s).</td></tr>
     <tr><td>Création + démarrage d'une app de test</td><td>≈ 1 min</td><td><code>create_app.sh</code> + initialisation + <code>make up</code> (mesuré : 60 s).</td></tr>
+    <tr><td><code>hubctl app install</code> d'une app existante</td><td>≈ 30 s par app</td><td>Clone + build + approbation + démarrage (mesuré : 2 apps en 57 s, images en cache — banc, 05/12/2026).</td></tr>
     <tr><td><strong>Total Hub + 1 app opérationnelle</strong></td><td>≈ 13 min</td><td>De la première commande à l'app approuvée (2ᵉ app : +1 min).</td></tr>
   </table>
   <p>Sur un serveur client classique (disque et réseau moins rapides qu'une
@@ -132,8 +133,9 @@ bash scripts/create_app.sh &lt;slug&gt;</pre></div>
   <table>
     <tr><th>Symptôme</th><th>Piste</th></tr>
     <tr><td>Un conteneur ne démarre pas / port occupé</td><td><code>./hub.sh status</code> puis <code>docker compose logs</code> dans <code>HUB_base/</code> ; vérifier que 80/443/8000 sont libres.</td></tr>
+    <tr><td>Erreur « port is already allocated » sur une app</td><td>Un ancien projet Compose fantôme tient encore le port : <code>docker ps -a</code> pour l'identifier, puis <code>docker compose -p &lt;projet-fantome&gt; down</code> ou <code>docker rm -f &lt;conteneur&gt;</code>.</td></tr>
     <tr><td>Avertissement navigateur (certificat)</td><td>Installer la CA : <code>http://&lt;IP&gt;:8000/api/pki/ca.crt</code> (voir §3).</td></tr>
-    <tr><td>App « en attente » qui ne répond pas</td><td>L'approuver dans l'admin, puis vérifier <code>./hubctl app status</code> ; les logs : <code>make logs</code> dans <code>APPS/&lt;slug&gt;/</code>.</td></tr>
+    <tr><td>App « en attente » qui ne répond pas</td><td>L'approuver dans l'admin, puis vérifier <code>./hubctl doctor</code> (état par app) ; les logs : <code>make logs</code> dans <code>APPS/&lt;slug&gt;/</code> (flux temps réel — Ctrl+C pour sortir).</td></tr>
     <tr><td>Installation interrompue</td><td>Relancer <code>sudo ./install.sh</code> : le script est ré-entrant et reconverge.</td></tr>
     <tr><td>Après un reboot du serveur</td><td><code>./hubctl start prod</code> (ou <code>./hub.sh status</code> pour l'état).</td></tr>
   </table>
@@ -158,6 +160,6 @@ bash scripts/create_app.sh &lt;slug&gt;</pre></div>
     les skills listés dans <code>AGENTS.md</code> encadrent ces opérations.
   </div>
 </main>
-<footer>Guide du HUB POULIDOR — version du parc <span data-parc-version>0.93.0</span> · <a href="index.html">Accueil</a></footer>
+<footer>Guide du HUB POULIDOR — version du parc <span data-parc-version>0.93.1</span> · <a href="index.html">Accueil</a></footer>
 </body>
 </html>
