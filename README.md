@@ -17,7 +17,7 @@ MIT pour le gabarit et le design system) :
 | [`HUBCSS`](https://github.com/poulidor-hub/HUBCSS) | Design system CSS/JS servi aux applications | ![version](https://img.shields.io/badge/version-0.3.8-blue) |
 | [`hubctl`](https://github.com/poulidor-hub/hubctl) | CLI d'administration du parc (init, update, ateliers, coffre) | ![version](https://img.shields.io/badge/version-0.20.6-blue) |
 | [`hub-mcp`](https://github.com/poulidor-hub/hub-mcp) | Serveur MCP pour piloter le Hub depuis un assistant IA (66 outils) | ![version](https://img.shields.io/badge/version-0.16.4-blue) |
-| **POULIDOR** (ce dépôt) | Méta-dépôt : documentation, runbooks, scripts transverses | ![version](https://img.shields.io/badge/version-0.92.4-blue) |
+| **POULIDOR** (ce dépôt) | Méta-dépôt : documentation, runbooks, scripts transverses | ![version](https://img.shields.io/badge/version-0.93.0-blue) |
 
 ---
 
@@ -33,7 +33,8 @@ Installation de zéro sur une VM Debian 12 (reproductible, voir plus bas) :
 | *Administration : parc, OIDC, VPN, sauvegardes, DNS* | *Registre des apps : approbation, état en direct (SSE)* |
 
 > Les captures sont issues d'une installation de zéro reproductible par les
-> mainteneurs : `scripts/test-fresh-install.sh` (VM Debian 12 éphémère, 17 vérifications).
+> mainteneurs : `scripts/test-fresh-install.sh` (VM Debian 12 éphémère, 22 vérifications,
+> 23 avec `--branch`).
 
 ## Installer un déploiement complet
 
@@ -67,6 +68,12 @@ mkdir -p APPS
 # 7) installer une application — une seule commande
 ./hubctl app install <url-git-du-depot>
 ```
+
+> **Temps mesurés** (VM Debian 12 vierge, 4 Go / 2 vCPU, dépôt public 0.89.26,
+> 05/12/2026) : clone ~10 s · `install.sh` 6 min 45 s, Hub sain juste après ·
+> image socle 5 min puis première application créée, démarrée et approuvée en
+> ~1 min — soit **Hub + 1 application opérationnelle ≈ 13 min**. Guide admin
+> illustré : [`docs/guide-hub/installation.html`](docs/guide-hub/installation.html).
 
 La configuration vit dans `HUB_base/.env` (généré par l'installateur) : ports,
 `APP_WHITELIST_NETWORKS` (réseaux clients autorisés), OIDC, PKI… Le mot de passe admin

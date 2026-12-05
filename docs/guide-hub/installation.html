@@ -1,0 +1,163 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 POULIDOR Audit & Développement (Valérian Poulidor) -->
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guide du HUB — Installer le Hub</title>
+<link rel="stylesheet" href="assets/style.css">
+<script defer src="assets/guide.js"></script>
+</head>
+<body>
+<nav class="topnav">
+  <span class="brand">Guide HUB</span>
+  <a href="index.html">Accueil</a>
+  <a href="presentation.html">Présentation</a>
+  <a href="installation.html">Installation</a>
+  <a href="hubctl.html">hubctl</a>
+  <a href="make.html">make</a>
+  <a href="architecture.html">Architecture</a>
+</nav>
+<main class="wrap">
+  <div class="breadcrumb"><a href="index.html">Accueil</a> › Installer le Hub</div>
+  <h1>Installer le Hub sur votre serveur</h1>
+  <p>Ce guide permet à un administrateur d'installer le HUB POULIDOR complet
+  sur une machine Linux, <strong>sans assistance</strong>. Il reprend le parcours
+  exact validé sur une VM Debian 12 vierge (test « installation de zéro » du
+  05/12/2026) : deux commandes suffisent, aucune question n'est posée.</p>
+
+  <div class="info">
+    <strong>En résumé</strong> — sur un serveur Debian/Ubuntu vierge :
+    <div class="code"><pre>git clone --recurse-submodules https://github.com/poulidor-hub/POULIDOR.git
+cd POULIDOR
+sudo ./install.sh          # ~7 min, aucune question — puis https://&lt;IP serveur&gt;</pre></div>
+    <code>install.sh</code> installe lui-même tout ce qui manque (Docker, Python,
+    git…). Ensuite, vérifiez avec <code>./hubctl doctor</code> et connectez-vous
+    sur <code>https://&lt;IP serveur&gt;</code>.
+  </div>
+
+  <h2 id="prerequis">1. Prérequis machine</h2>
+  <table>
+    <tr><th>Élément</th><th>Minimum</th><th>Notes</th></tr>
+    <tr><td>OS</td><td>Debian / Ubuntu (paquets <code>apt</code>)</td><td>Validé de zéro sur <strong>Debian 12</strong>.</td></tr>
+    <tr><td>RAM</td><td>2 Go (Hub seul)</td><td><strong>4 Go recommandés</strong> dès que des applications tournent.</td></tr>
+    <tr><td>Disque</td><td>20 Go libres</td><td>Les images Docker + données des apps s'installent sur le disque système.</td></tr>
+    <tr><td>Ports</td><td>80 et 443 libres</td><td>Frontend du Hub (HTTPS, certificat auto-signé fourni).</td></tr>
+    <tr><td>Réseau</td><td>IP fixe LAN + accès Internet</td><td>Pour le clone et le téléchargement des paquets/images.</td></tr>
+  </table>
+  <p>Docker ≥ 24 et les autres dépendances sont <strong>installés
+  automatiquement</strong> par <code>install.sh</code> s'ils manquent — rien à
+  préparer en amont.</p>
+
+  <h2 id="etapes">2. Les deux commandes d'installation</h2>
+
+  <h3>Étape 1 — Cloner le parc <em>(~10 s)</em></h3>
+  <div class="code"><pre>git clone --recurse-submodules https://github.com/poulidor-hub/POULIDOR.git
+cd POULIDOR</pre></div>
+  <p>Le dépôt public embarque tous les sous-modules (Hub, socle, hubctl,
+  template, design system) : un seul clone récupère tout. Comptez
+  <strong>quelques secondes</strong> (mesuré : 6 s, sous-modules inclus).</p>
+  <p>Compte GitHub <strong>non requis</strong> : le dépôt public est accessible
+  en anonyme.</p>
+
+  <h3>Étape 2 — Lancer l'installation <em>(~7 min)</em></h3>
+  <div class="code"><pre>sudo ./install.sh</pre></div>
+  <p>L'installation est <strong>entièrement automatique</strong> : sur une
+  machine vierge, <strong>aucune question n'est posée</strong>, aucun choix à
+  faire — laissez simplement tourner. Elle enchaîne trois phases&nbsp;:</p>
+  <table>
+    <tr><th>Phase</th><th>Ce qu'elle fait</th></tr>
+    <tr><td>1 — Prérequis système</td><td>Installe Docker, git, Python et les utilitaires manquants ; détecte l'architecture.</td></tr>
+    <tr><td>2 — Configuration des services</td><td>PKI locale (certificats HTTPS auto-signés), secrets, configuration compose.</td></tr>
+    <tr><td>3 — Initialisation du Hub</td><td>Premier démarrage : base de données, compte admin, registre des applications.</td></tr>
+  </table>
+  <p>À la fin, un récapitulatif affiche l'URL du Hub et l'emplacement des
+  credentials admin. Durée mesurée sur VM Debian 12 (4 Go, 2 vCPU) :
+  <strong>6 min 45 s</strong>, dont la majorité en téléchargement d'images Docker.</p>
+  <div class="info"><strong>Note :</strong> sur une machine où le Hub a déjà été
+  installé, relancer <code>install.sh</code> reconverge l'installation. Le mode
+  <code>sudo ./install.sh --uninstall</code> (le seul à poser une question)
+  retire les services sans jamais supprimer les données.</div>
+
+  <h2 id="verifier">3. Vérifier et se connecter</h2>
+  <table>
+    <tr><th>Vérification</th><th>Commande / action</th><th>Attendu</th></tr>
+    <tr><td>Santé du parc</td><td><code>./hubctl doctor</code></td><td>« parc sain »</td></tr>
+    <tr><td>API Hub</td><td><code>curl http://localhost:8000/api/health</code></td><td><code>"status":"healthy"</code></td></tr>
+    <tr><td>Interface web</td><td>Navigateur sur <code>https://&lt;IP serveur&gt;</code></td><td>Page de connexion du Hub (certificat auto-signé : accepter l'avertissement).</td></tr>
+    <tr><td>Connexion admin</td><td>Credentials dans <code>HUB_base/.env</code> (clé <code>ADMIN_PASSWORD</code>)</td><td>Le Hub invite à changer le mot de passe à la première connexion.</td></tr>
+    <tr><td>Certificat de confiance</td><td><code>http://&lt;IP serveur&gt;:8000/api/pki/ca.crt</code></td><td>Installer la CA sur les postes pour supprimer l'avertissement navigateur.</td></tr>
+  </table>
+
+  <h2 id="app">4. Installer une application <em>(~2 min par app)</em></h2>
+  <p>Le Hub tourne mais est vide : installez les applications métier. Deux cas&nbsp;:</p>
+  <div class="code"><pre># Installer une application existante (mise en service) :
+./hubctl app install &lt;url-git-du-dépot&gt;
+
+# Créer une application neuve depuis le template (développement) :
+bash scripts/create_app.sh &lt;slug&gt;</pre></div>
+  <p><code>hubctl app install</code> gère tout : clone, allocation des ports,
+  secrets, build, enregistrement et démarrage — puis l'app apparaît dans le
+  registre du Hub et doit être <strong>approuvée</strong> par un admin
+  (Administration → Applications → « En attente » → <em>Approuver</em>).
+  Pour toute une flotte : <code>./hubctl app install &lt;url1&gt; &lt;url2&gt; …</code>
+  Détails et points de vigilance : page
+  <a href="attention-ajouter-app.html">Ajouter une app</a>.</p>
+  <p>Temps mesuré (création d'une app de test depuis le template, VM Debian 12)&nbsp;:
+  création + initialisation + démarrage ≈ <strong>1 min</strong> une fois l'image
+  socle construite (première app) — approbation comprise. La 2ᵉ app est immédiate :
+  les images sont déjà en cache.</p>
+
+  <h2 id="timings">5. Temps d'installation mesurés (référence)</h2>
+  <p>Mesures du <strong>05/12/2026</strong>, VM Debian 12 vierge
+  (4 Go RAM, 2 vCPU), dépôt public <code>poulidor-hub</code> version
+  0.89.26, réseau rapide :</p>
+  <table>
+    <tr><th>Étape</th><th>Temps</th><th>Commentaire</th></tr>
+    <tr><td>Clone récursif (sous-modules inclus)</td><td>6 s</td><td>Anonyme HTTPS, sous-modules en parallèle.</td></tr>
+    <tr><td><code>sudo ./install.sh</code> (Hub complet)</td><td>6 min 45 s</td><td>Dont l'essentiel : téléchargement des images Docker.</td></tr>
+    <tr><td>Hub installé et sain (clone → healthcheck OK)</td><td>≈ 7 min</td><td>Hub utilisable juste après <code>install.sh</code>.</td></tr>
+    <tr><td>Build image socle (<code>hubctl socle build</code>)</td><td>5 min</td><td>Une seule fois, avant la première app (mesuré : 4 min 56 s).</td></tr>
+    <tr><td>Création + démarrage d'une app de test</td><td>≈ 1 min</td><td><code>create_app.sh</code> + initialisation + <code>make up</code> (mesuré : 60 s).</td></tr>
+    <tr><td><strong>Total Hub + 1 app opérationnelle</strong></td><td>≈ 13 min</td><td>De la première commande à l'app approuvée (2ᵉ app : +1 min).</td></tr>
+  </table>
+  <p>Sur un serveur client classique (disque et réseau moins rapides qu'une
+  station de dev), comptez plutôt <strong>10 à 15 min</strong> pour l'ensemble
+  Hub + première application. La mesure précédente (16/11/2026, même profil VM)
+  donnait : Hub sain +5,9 min, première app approuvée +10,7 min, total 12,3 min.</p>
+
+  <h2 id="depannage">6. Dépannage rapide</h2>
+  <table>
+    <tr><th>Symptôme</th><th>Piste</th></tr>
+    <tr><td>Un conteneur ne démarre pas / port occupé</td><td><code>./hub.sh status</code> puis <code>docker compose logs</code> dans <code>HUB_base/</code> ; vérifier que 80/443/8000 sont libres.</td></tr>
+    <tr><td>Avertissement navigateur (certificat)</td><td>Installer la CA : <code>http://&lt;IP&gt;:8000/api/pki/ca.crt</code> (voir §3).</td></tr>
+    <tr><td>App « en attente » qui ne répond pas</td><td>L'approuver dans l'admin, puis vérifier <code>./hubctl app status</code> ; les logs : <code>make logs</code> dans <code>APPS/&lt;slug&gt;/</code>.</td></tr>
+    <tr><td>Installation interrompue</td><td>Relancer <code>sudo ./install.sh</code> : le script est ré-entrant et reconverge.</td></tr>
+    <tr><td>Après un reboot du serveur</td><td><code>./hubctl start prod</code> (ou <code>./hub.sh status</code> pour l'état).</td></tr>
+  </table>
+  <p>Dépannage détaillé (DNS, reverse proxy existant, installation manuelle
+  étape par étape) : <code>HUB_base/docs/GUIDE_INSTALLATION.md</code> (§
+  « Résolution de problèmes »).</p>
+
+  <h2 id="aller-plus-loin">7. Aller plus loin</h2>
+  <table>
+    <tr><th>Besoin</th><th>Référence</th></tr>
+    <tr><td>Pilotage quotidien (démarrage, ateliers, coffre, sauvegardes)</td><td><a href="hubctl.html">guide hubctl</a></td></tr>
+    <tr><td>Mise à jour d'une installation existante</td><td><code>docs/ops/mise-a-jour.md</code> (routine officielle <code>./hubctl --prod update hub</code> → <code>update all</code>)</td></tr>
+    <tr><td>Administration (utilisateurs, apps, messagerie)</td><td><code>HUB_base/docs/GUIDE_ADMIN.md</code></td></tr>
+    <tr><td>Créer une nouvelle application</td><td>Pages <a href="attention-ajouter-app.html">Ajouter une app</a> et <code>docs/guide-developpement-template.md</code></td></tr>
+    <tr><td>Sauvegardes / PRA (kit de reprise)</td><td>Page <a href="attention-park.html">export / restore</a> et <code>docs/notice-coffre-hubctl.md</code></td></tr>
+  </table>
+
+  <div class="info">
+    <strong>Besoin d'aide ?</strong>
+    L'assistant IA du parc connaît ces documents : demandes en langage naturel
+    (« mets X en atelier », « crée une app … », « restaure le coffre ») —
+    les skills listés dans <code>AGENTS.md</code> encadrent ces opérations.
+  </div>
+</main>
+<footer>Guide du HUB POULIDOR — version du parc <span data-parc-version>0.93.0</span> · <a href="index.html">Accueil</a></footer>
+</body>
+</html>

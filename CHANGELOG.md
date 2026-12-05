@@ -1,3 +1,12 @@
+## [0.93.0] - 5 décembre 2026
+
+### ⚡ Guide admin « Installer le Hub » + temps d'installation mesurés
+- Nouvelle page `docs/guide-hub/installation.html` : parcours complet d'installation autonome pour un administrateur — prérequis machine, les 2 commandes (clone org publique + `install.sh`), vérifications post-install, installer une app, timings mesurés, dépannage rapide, renvois. Validé bout-en-bout le 05/12/2026 sur VM Debian 12 vierge (4 Go, 2 vCPU) en suivant le parcours admin réel (clone HTTPS anonyme dépôt public 0.89.26, `install.sh` non interactif, 2 apps créées/démarrées/approuvées, frontends HTTPS 200, `hubctl doctor` parc sain).
+- Navigation : lien « Installation » ajouté dans la nav des 12 pages existantes du guide, card en tête du sommaire (`index.html`), renvoi depuis la section « Guides d'installation » de `presentation.html`.
+- `README.md` : encadré « Temps mesurés » (clone ~10 s · `install.sh` 6 min 45 s, Hub sain ≈ 7 min · socle 5 min · 1ʳᵉ app ≈ 1 min · **Hub + 1 app opérationnelle ≈ 13 min**) + correction du chiffre périmé « 17 vérifications » → « 22 (23 avec `--branch`) ».
+- Mesures consolidées du test : clone 6 s · `install.sh` 405 s · `hubctl socle build` 296 s · `sync-env` + `make up` 59 s (1ʳᵉ app) / 34 s (2ᵉ app, images en cache) · total clone → 2 apps approuvées ≈ 12 min. Cohérent avec le bench du 16/11/2026 (`docs/performance/`). Détail : journal du labo VM `admin-install`.
+- Note technique constatée en labo : la version publique 0.89.26 de `create_app.sh` copie le template sans lancer `INITIALISE.py` (flux « une commande » des versions privées récentes non encore publié) — rebond documenté via la fiche `profile.json` + `INITIALISE.py --profile … --yes`.
+
 ## [0.92.4] - 4 décembre 2026
 
 ### ⚡ Pointeur HUBsocle 2.46.0 : `useAuth().renewFromHub()` — re-délivrance silencieuse du token via le lancement HUB
