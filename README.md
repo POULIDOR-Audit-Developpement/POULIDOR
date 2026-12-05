@@ -33,7 +33,8 @@ Installation de zéro sur une VM Debian 12 (reproductible, voir plus bas) :
 | *Administration : parc, OIDC, VPN, sauvegardes, DNS* | *Registre des apps : approbation, état en direct (SSE)* |
 
 > Les captures sont issues d'une installation de zéro reproductible par les
-> mainteneurs : `scripts/test-fresh-install.sh` (VM Debian 12 éphémère, 17 vérifications).
+> mainteneurs : `scripts/test-fresh-install.sh` (VM Debian 12 éphémère, 22 vérifications,
+> 23 avec `--branch`).
 
 ## Installer un déploiement complet
 
@@ -67,6 +68,12 @@ mkdir -p APPS
 # 7) installer une application — une seule commande
 ./hubctl app install <url-git-du-depot>
 ```
+
+> **Temps mesurés** (VM Debian 12 vierge, 4 Go / 2 vCPU, dépôt public 0.89.26,
+> 05/12/2026) : clone ~10 s · `install.sh` 6 min 45 s, Hub sain juste après ·
+> image socle 5 min puis première application créée, démarrée et approuvée en
+> ~1 min — soit **Hub + 1 application opérationnelle ≈ 13 min**. Guide admin
+> illustré : [`docs/guide-hub/installation.html`](docs/guide-hub/installation.html).
 
 La configuration vit dans `HUB_base/.env` (généré par l'installateur) : ports,
 `APP_WHITELIST_NETWORKS` (réseaux clients autorisés), OIDC, PKI… Le mot de passe admin
