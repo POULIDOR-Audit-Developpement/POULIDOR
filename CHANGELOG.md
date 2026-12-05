@@ -1,3 +1,9 @@
+## [0.93.2] - 5 décembre 2026
+
+### ⚡ README : badges de versions des composants alignés sur la publication publique
+- Le tableau des 7 dépôts du README (section open source) affichait des versions périmées — aucun script ne les mettait à jour (seul le badge POULIDOR suit `sync-parc-version.sh`) : HUB 3.106.2 → **3.123.3**, HUBsocle 2.40.2 → **2.46.0**, HUBapp-template 2.40.3 → **2.41.0**, hubctl 0.20.6 → **0.28.2** ; HUBCSS 0.3.8 et hub-mcp 0.16.4 inchangés (aucune release).
+- Alignement sur ce qui a été publié publiquement le 05/12/2026 (`publish-public.sh --yes --verify`, VERSION publique 0.93.1).
+
 ## [0.93.1] - 5 décembre 2026
 
 ### ⚡ Guide installation : corrections issues de la validation banc (16 commandes testées)
