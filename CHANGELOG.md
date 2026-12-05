@@ -1,3 +1,8 @@
+## [0.93.3] - 6 décembre 2026
+
+### ⚡ Asset social preview de l'organisation
+- Ajout de `docs/screenshots/social-preview-org.png` (1200×630, 68 Ko) : le visuel de partage de la page vitrine (logo POULIDOR, « Vos applications métier tournent sur vos serveurs. ») — destiné au social preview de l'organisation GitHub `poulidor-hub` (upload manuel : Settings → Social preview ; l'API GitHub n'expose pas cet endpoint pour les orgs).
+
 ## [0.93.2] - 5 décembre 2026
 
 ### ⚡ README : badges de versions des composants alignés sur la publication publique
