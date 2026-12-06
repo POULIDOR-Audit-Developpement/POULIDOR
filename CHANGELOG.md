@@ -1,3 +1,19 @@
+## [0.94.0] - 6 décembre 2026
+
+### ⚡ Pointeur HUB_base 3.124.0 — livraison 2 des impasses M2M
+- `HUB_base` 3.123.3 → **3.124.0** : le Hub mémorise les refus « jeton absent » de la porte de
+  ré-inscription dans une table persistante (`m2m_heal_state`, migration 073), émet l'alerte
+  « Identifiants M2M orphelins » après 10 minutes d'impasse, efface les impasses résolues par un
+  tick d'une minute, journalise le nom de l'app dans les lignes d'erreur 401, et nomme le fichier
+  de secrets d'après l'app propriétaire sans jamais écraser celui d'un autre compte. Réglages
+  `M2M_AUTOHEAL_*` transmis au conteneur. Aucun accès Docker : la réparation automatique est la
+  livraison 3.
+- **Suite de tests du Hub — incident du 06/12/2026** : un test (`test_vpn.py::TestVpnToggle::
+  test_toggle_enable`) atteignait le vrai démon Docker et redémarrait le conteneur VPN à chaque
+  suite complète. Une fixture `autouse` (`_docker_daemon_unreachable`) ferme le défaut dans
+  HUB_base 3.124.0 ; sur toute version antérieure, préfixer chaque commande `pytest` de
+  `DOCKER_HOST=tcp://127.0.0.1:1`.
+
 ## [0.93.6] - 6 décembre 2026
 
 ### ⚡ Pointeur HUBsocle 2.48.1 et règle Clippy pour le code Rust
