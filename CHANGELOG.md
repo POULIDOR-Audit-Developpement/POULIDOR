@@ -1,3 +1,16 @@
+## [0.93.5] - 6 décembre 2026
+
+### ⚡ Pointeur HUBsocle 2.48.0 (mineurs du coupe-circuit M2M, voie publique fermée)
+- `HUBsocle` 2.47.0 → **2.48.0** : l'épisode d'impasse des identifiants M2M se conclut pareil
+  sur toutes les voies — un seul `ERROR` informatif (cause réelle, délai armé), un seul
+  armement, boucle relancée même après une voie 404 ; garde contre la course entre une
+  adoption et une récupération en vol.
+- Parité stricte de la crate `hub-client` **0.4.0** (rupture d'API annoncée : plus aucune
+  voie de resync publique ne contourne le coupe-circuit). Aucun appelant du parc n'utilisait
+  les fonctions devenues internes.
+- L'image de base `poulidor/socle-api:2.48.0` se construit par `./hubctl socle build` ; les
+  apps l'adoptent à leur reconstruction.
+
 ## [0.93.4] - 6 décembre 2026
 
 ### ⚡ Pointeur HUBsocle 2.47.0 (coupe-circuit de l'impasse M2M)
