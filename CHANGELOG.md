@@ -1,3 +1,18 @@
+## [0.93.6] - 6 décembre 2026
+
+### ⚡ Pointeur HUBsocle 2.48.1 et règle Clippy pour le code Rust
+- `HUBsocle` 2.48.0 → **2.48.1**, caisse `hub-client` 0.4.1 : Clippy entre dans la chaîne
+  d'outils Rust du socle — `rust/rust-toolchain.toml` (stable, `rustfmt`, `clippy`), job de CI
+  `rust` (formatage, `clippy -D warnings`, tests), cibles `make rust-fmt` / `rust-clippy` /
+  `rust-test` / `rust-check`. Les 39 avertissements existants sont corrigés sans changement de
+  comportement.
+- Skill `git-test-hygiene` : pour le code Rust (`HUBsocle/rust`, apps à backend Rust), formatage
+  et `clippy -D warnings` passent avant tout commit ; un contrôle rouge bloque le commit **et**
+  le push, quelle que soit la consigne — on corrige, ou on s'arrête et on rend compte.
+  Règle testée sur des agents neufs avant diffusion : sans elle, un agent sur trois poussait
+  sur un contrôle rouge ; avec elle, trois sur trois corrigent avant de pousser.
+- L'image de base `poulidor/socle-api:2.48.1` se construit par `./hubctl socle build`.
+
 ## [0.93.5] - 6 décembre 2026
 
 ### ⚡ Pointeur HUBsocle 2.48.0 (mineurs du coupe-circuit M2M, voie publique fermée)
