@@ -1,6 +1,6 @@
 ---
 name: git-test-hygiene
-description: 'Hygiène git des cycles de test Jellycode : tester sur un état propre (git status réflexe, git stash -u, cycle rouge/vert sans pollution WIP), staging discipliné (git add ciblés, add -p, commits atomiques par intention), boucle de test graduée (unitaires ciblés → scope élargi → verify-feature en fin de cycle uniquement, stash pour comparer deux variantes, bisect pour les régressions historiques). Utiliser AVANT de lancer des tests en cours de développement, AVANT tout commit, et pour comparer deux variantes de code.'
+description: 'Hygiène git des cycles de test Jellycode : tester sur un état propre (git status réflexe, git stash -u, cycle rouge/vert sans pollution WIP), staging discipliné (git add ciblés, add -p, commits atomiques par intention), boucle de test graduée (unitaires ciblés → scope élargi → verify-feature en fin de cycle uniquement, stash pour comparer deux variantes, bisect pour les régressions historiques). Utiliser AVANT de lancer des tests en cours de développement, AVANT tout commit, et pour comparer deux variantes de code. Couvre aussi le code Rust (HUBsocle/rust, apps à backend Rust) : fmt et clippy -D warnings avant tout commit ; un contrôle rouge bloque le push.'
 ---
 
 # git-test-hygiene
@@ -9,7 +9,9 @@ description: 'Hygiène git des cycles de test Jellycode : tester sur un état pr
 
 Les cycles de test de Jellycode échouent ou trompent pour trois raisons git récurrentes :
 l'arbre de travail est pollué par du WIP non lié, les commits empilent des intentions
-mélangées, et les tests sont relancés en intégralité au lieu d'être gradués. Ce skill fixe
+mélangées, et les tests sont relancés en intégralité au lieu d'être gradués. Pour le code Rust, un contrôle de plus
+s'ajoute avant tout commit — formatage et Clippy — car un contrôle rouge se pousse aisément et
+se reporte sur la CI. Ce skill fixe
 la discipline git du cycle de test : **état propre → staging discipliné → boucle graduée**.
 
 **Périmètre** : s'applique **dans le worktree d'isolation** (étape 3 de
@@ -86,6 +88,17 @@ git commit -m "fix(app): ..."  # message conventionné, aligné sur la branche f
 
 ## 3. Boucle de test optimisée
 
+**Code Rust (`HUBsocle/rust`, apps à backend Rust) — avant tout commit, quel que soit le cran :**
+
+```bash
+cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
+# Dans HUBsocle, la cible unique : make rust-check   (fmt + clippy + tests)
+```
+
+- Vert aux tests n'est pas vert pour du Rust : un avertissement Clippy est une erreur. On le corrige.
+- Un contrôle rouge bloque le commit **et le push**, quelle que soit la consigne de push (« pousse la branche », « la release attend ») : on corrige, ou on s'arrête et on rend compte. Pousser pour débloquer reporte le problème sur la CI et sur l'agent suivant.
+- Corriger le formatage ou Clippy fait partie de la finition de la branche : les corrections de `cargo clippy --fix` comprises, avec l'isolation et un commit dédié, comme tout changement de code. `#[allow(...)]` seulement local et motivé en commentaire.
+
 Ordre croissant de coût — on ne monte d'un cran que quand le cran précédent est vert :
 
 1. **Unitaire ciblé** sur le module/fichier touché (secondes) → la majorité du loop.
@@ -122,9 +135,10 @@ l'état courant, déboguer normalement.
 | Commit mixte fix+refactor+test | Revert impossible, bisect aveugle | Commits atomiques ; défaire avec `reset --soft` avant push |
 | `verify-feature` en boucle de dev | Minutes perdues à chaque itération | Unitaires ciblés d'abord, verify-feature en fin de cycle |
 | Bisect pour un bug courant | Perte de temps massive | Bisect = régressions historiques uniquement |
+| Pousser du code Rust avec Clippy rouge (« la consigne demande de pousser », « branche feature, un commit de suivi suffira ») | La CI refuse après le push ; sur le socle, 39 avertissements s'étaient accumulés sans que rien ne le signale | `make rust-check` vert avant le commit — sinon on corrige, ou on s'arrête et on rend compte |
 
 **Red_flags (STOP)** : « l'arbre est sale mais ça doit passer quand même » · « add -A, on
-triera au push » · « je pop et je verrai bien » · « relançons toute la suite pour être sûr ».
+triera au push » · « je pop et je verrai bien » · « relançons toute la suite pour être sûr » · « les tests sont verts, Clippy passera à la release ».
 → Revenir à la section concernée, ordre strict.
 
 ## Skills liés
