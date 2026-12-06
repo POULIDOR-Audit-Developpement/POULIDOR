@@ -1,3 +1,15 @@
+## [0.93.4] - 6 décembre 2026
+
+### ⚡ Pointeur HUBsocle 2.47.0 (coupe-circuit de l'impasse M2M)
+- `HUBsocle` 2.46.0 → **2.47.0** : coupe-circuit de l'impasse des identifiants M2M (jeton 401
+  puis ré-inscription refusée : cooldown 15 s → 1 800 s, au lieu d'un appel toutes les 15 s),
+  un seul `ERROR` par épisode, adoption locale d'un fichier d'identifiants corrigé en 15 s,
+  boucle de reconnexion relancée à l'armement ; parité stricte de la crate `hub-client` 0.3.0.
+- Livraison 1 sur 3 du mécanisme d'auto-réparation des identifiants M2M orphelins (les deux
+  suivantes portent sur le Hub).
+- L'image de base `poulidor/socle-api:2.47.0` se construit par `./hubctl socle build` ; les
+  apps l'adoptent à leur reconstruction.
+
 ## [0.93.3] - 6 décembre 2026
 
 ### ⚡ Asset social preview de l'organisation
