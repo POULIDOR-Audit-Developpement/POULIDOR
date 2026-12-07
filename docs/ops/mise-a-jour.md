@@ -15,14 +15,17 @@ hubctl --prod update all           #    ou d'un coup : hub + toutes les apps (hu
 ./hub.sh status                    # 3. état + version déployée
 ```
 
-Mode dev : `hubctl --dev update hub` (cible `make up-dev`). `--dry-run`
-existe partout : `hubctl --dry-run update hub`, `./hub.sh update --dry-run`.
+`--dev` / `--prod` n'ont plus d'effet sur `update` : la bascule du moteur fait
+l'équivalent de `make up` (branche HTTPS et overlay compris). `--dry-run`
+existe partout : `hubctl --dry-run update hub`, `hubctl --dry-run update app
+<slug> --yes`, `./hub.sh update --dry-run`.
 
 ## Rôles (qui fait quoi)
 
 | Outil | Rôle |
 |---|---|
-| `hubctl update <hub\|app\|all>` | **LA** commande de mise à jour (pré-checks, rollback, `--dev`) |
+| `hubctl update <hub\|app <slug>\|all>`, `hubctl app install` | **LA** commande de mise à jour et d'installation — un client du moteur transactionnel (pré-checks, point de restauration, retour arrière base comprise) |
+| `hubctl update apps-scan` | Rapport d'adoption du parc, en lecture seule (apps gérées, non gérées, ateliers, arbres modifiés) |
 | `hubctl doctor [--fix] [--yes]` | diagnostic des clones + réalignements sûrs |
 | `hub.sh` | exploitation infra : start/stop/restart/logs/status/selftest/rebuild |
 | `hub.sh update` | simple délégation → `hubctl update hub` |
@@ -138,6 +141,135 @@ processus** est tué (aucun fil orphelin). Défauts :
 > build` puis rebuild des apps consommatrices — hors flux `update hub` en
 > livraison 1.
 
+## Apps : mise à jour et installation par le moteur (livraison 2)
+
+Depuis la livraison 2, les applications passent par le **même moteur** que le
+Hub. La CLI est un client : elle soumet un job `kind=app` au démon
+`hubctl-update`, affiche le plan, demande la confirmation et suit l'exécution.
+L'ancien chemin (git pull + rebuild, en parallèle) est retiré.
+
+### Mettre à jour une app
+
+```bash
+hubctl update apps-scan                   # état du parc : gérées, non gérées, ateliers, arbres modifiés
+hubctl --dry-run update app <slug> --yes  # le plan seul, rien n'est touché
+hubctl update app <slug>                  # plan → confirmation → transaction
+```
+
+Le slug est la valeur de `APP_SLUG` dans le `.env` de l'app. Il est résolu à
+la soumission en **dossier réel** (qui peut différer du slug), **projet
+compose réel** (lu sur les conteneurs vivants — jamais un projet
+`-p <slug>` fantôme) et **source** (l'`origin` du clone, normalisé en HTTPS,
+jamais modifié). Un slug déclaré par plusieurs dossiers est refusé
+(`duplicate-slug`) : corrigez l'un des `.env`. Le moteur valide l'identité
+reçue contre le disque — il ne devine jamais.
+
+Refus avant toute soumission : un **atelier actif** sur l'app (marqueur
+`.workshop.env` — le fermer d'abord : `hubctl atelier <slug> --prod` ou
+`hubctl atelier --close-all`) ; une app **non gérée** (sans dépôt git, sans
+`VERSION` ni `Makefile` : listée par `apps-scan`, jamais touchée).
+
+La transaction est celle du Hub (six étapes, cf. « Sémantique de `update hub` ») :
+
+- **préparation** : fetch de la cible sur la branche `main` ; work space
+  `APPS/<dossier>/` posé à côté d'un `HUBsocle/` checkout à la version du pin
+  `APP_SOCLE_VERSION` (pin introuvable → refus, remède `./hubctl socle
+  build` ; sans pin, tête du socle du parc) ; `.env` final calculé une fois ;
+  build des images dans le work space — l'app vivante n'est pas touchée ;
+- **plan** : versions de → à, dossier et projet compose réels, fusion du
+  `.env`, étapes hôte, avertissements ;
+- **point de restauration** : images des services construits re-marquées
+  `:rollback-<version>`, `pg_dump` de la base postgres de l'app, copie du
+  `.env` ;
+- **bascule courte** : arrêt du projet, avancement du dépôt au SHA figé,
+  `.env` final, `up -d` depuis des images déjà construites — jamais
+  `sync-env`, jamais `make` ;
+- **porte de santé** : `/api/health` doit annoncer la **version attendue** ;
+- **verdict**, ou retour arrière automatique : base restaurée (`DROP`, replay
+  du dump), `.env` restauré, images précédentes, ancienne version vérifiée
+  par son numéro.
+
+Le `.env` : les valeurs existantes gagnent toujours (`APP_SLUG`, ports,
+`HUB_HOST`, `APP_SUBNET`, mots de passe, clé de chiffrement) ; les nouvelles
+clés de l'`.env.example` sont ajoutées ; `APP_VERSION` est aligné sur la
+version cible (ce que `make sync-env` faisait) ; les variables obligatoires
+`${VAR:?}` manquantes sont demandées à la confirmation. Une variable
+obligatoire **au nom de secret** (mot de passe, jeton) ne peut pas être saisie
+à la confirmation — le moteur refuse tout secret dans un job : écrivez-la
+dans le `.env` de l'app, puis relancez.
+
+Un seul point de restauration par app. Une base **non postgres** (autre
+dépôt de données) n'est pas couverte : le plan l'annonce (« retour arrière
+sans restauration de données »).
+
+Plusieurs cibles : `hubctl update hub <slug> <slug>` fait le Hub d'abord puis
+les apps l'une après l'autre (le moteur est sériel) ; `*` / `all` = le Hub et
+les apps gérées ; la série s'arrête sur un code `2` ou `4`.
+
+### Codes de retour de `hubctl update app`
+
+Les mêmes que `update hub` : `0` succès, `1` échec, `2` confirmation refusée,
+`3` retour arrière automatique effectué (l'app est à l'état d'avant, base
+comprise), `4` moteur injoignable ou ancien démon.
+
+### Installer une app
+
+```bash
+hubctl --dry-run app install <url-git>    # simulation pure : aucun clone, aucune fiche, aucun job
+hubctl app install <url-git> [--no-deps]  # installation
+```
+
+Dans cet ordre :
+
+- **côté Hub** — ports alloués, fiche créée **et approuvée** au registre du
+  Hub (mot de passe admin : `HUBCTL_ADMIN_PASSWORD`, sinon `ADMIN_PASSWORD` de
+  `HUB_base/.env`, sinon saisie masquée ; sans mot de passe l'installation
+  s'arrête avant toute fiche) ;
+- **côté moteur** — un job d'installation : clone de la source, `.env` généré
+  (les secrets sont générés par le moteur, jamais demandés ni affichés),
+  images du socle garanties, build, démarrage, porte de santé ; plan affiché
+  puis confirmé ;
+- **après le verdict** — certificat signé par la CA du Hub, synchronisation
+  du coffre.
+
+Les dépendances de `depends.yaml` sont installées d'abord, chacune par son
+propre job. Un échec après le démarrage **défait** l'installation
+(conteneurs arrêtés, volumes conservés, dossier retiré) : il n'y a pas
+d'état antérieur à restaurer. Codes : `0` ; `1` (Hub, job ou dépendance) ;
+`2` (confirmation refusée) ; `4` (moteur injoignable).
+
+### Source et PAT
+
+Un **seul** PAT hôte : `~/.config/hubctl/update_source.pat` (0600), déposé
+par `hubctl update --set-source <url> [--set-source-pat-stdin]`. Il sert au
+méta **et** aux dépôts d'apps privés ; un dépôt public reste en usage
+anonyme. L'URL de `update_source.json` est celle du **méta** : elle ne
+s'applique jamais aux apps (une app a pour source l'`origin` de son clone).
+Le remote SSH d'un clone n'est jamais utilisé ni modifié par le moteur. Le
+PAT ne figure jamais dans un journal, un `job.json` ni une ligne de commande.
+
+### Correctifs de sûreté (Hub et apps)
+
+- une **reprise** (`resume`) dont la cible a changé exige une **nouvelle
+  approbation** : l'admin a approuvé un plan, pas un autre ;
+- les images attendues sont **re-vérifiées avant le point de restauration** :
+  une image disparue pendant l'attente donne un échec propre, rien n'est
+  modifié ;
+- un **retour arrière dont l'ancienne version ne repasse pas la porte de
+  santé** se termine en `rollback_failed` : le point de restauration est
+  **conservé** et la procédure manuelle est affichée — jamais un « retour
+  arrière réussi » mensonger ;
+- `resume` et `recheck` sont refusés hors de leur état d'attente et consommés
+  une seule fois.
+
+### Limites de cette livraison
+
+L'onglet des apps de l'interface Hub passe encore par l'ancien moteur d'app
+de `hub-api` (livraison 3) ; pas de notification ni d'audit du verdict côté
+Hub ; l'identité des apps n'est pas enregistrée sur la fiche ; le retour
+arrière **manuel** revient avec la livraison 4 (bouton et job `kind=rollback`)
+— l'ancien retour arrière de la CLI, qui n'avait plus d'appelant, est retiré.
+
 ## Mise à jour via l'interface Hub (livraison 1 du moteur)
 
 Pour les administrateurs : un **badge orange** à côté de la version dans la
@@ -166,7 +298,9 @@ historique, retour manuel) est la livraison suivante.
   `curl -H "X-Atelier-Token: $(cat ~/.config/hubctl/atelier_token)" http://172.17.0.1:8778/health`
   → la réponse porte la clé `engine`).
 - **Périmètre** : Hub + composants socle uniquement (méta + sous-modules). Les
-  apps `APPS/` gardent leurs boutons individuels (page Santé des apps).
+  apps `APPS/` gardent leurs boutons individuels (page Santé des apps), qui
+  passent encore par l'ancien moteur d'app de `hub-api` — retiré en livraison
+  3 ; côté CLI, les apps passent déjà par le moteur (section ci-dessus).
 - **Journal** : l'état des jobs vit dans `~/.config/hubctl/journal/<id>/` —
   `update_state.json` n'est plus écrit.
 - **Transition (une seule fois par station)** : le moteur arrive par une mise à
@@ -335,6 +469,11 @@ warning, jamais fusionnée automatiquement.
 3. **Jamais `docker compose down -v`** : détruire les volumes = détruire les données.
 4. **Jamais de `doctor --fix` sur une branche non mergée** : le tooling refuse,
    ne forcez pas (`-D` manuel = perte possible de travail).
+5. **Jamais de `git pull` ni de `make build` / `make up` manuels dans une app
+   pour la mettre à jour** : `hubctl update app <slug>` (ou `update all`).
+   Le moteur calcule le `.env` final, construit hors du parc vivant et garde
+   un point de restauration ; l'ancien chemin de mise à jour des apps est
+   retiré.
 
 ## Cas « historique réécrit » (ex. purge du 26/10/2026)
 
