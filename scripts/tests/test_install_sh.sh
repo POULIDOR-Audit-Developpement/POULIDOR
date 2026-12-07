@@ -324,5 +324,35 @@ grep -q "read -r -a PACKAGES" "$ROOT/install.sh" || fail "install.sh doit consom
     || fail "plancher compose : compose_meets_floor + COMPOSE_FLOOR=5.7.0 attendus dans la lib"
 pass "listes de paquets + plancher compose : fonctions de la lib, consommées par read -r -a"
 
+# ── install_host_service avec extension .timer (réparation) ─────────────────
+# La détection `--check` scanne TOUS les gabarits (dont repair.service et
+# repair.timer) : le remède unique `sudo ./install.sh` doit donc pouvoir les
+# poser, sinon une étape hôte détectée ne peut jamais être levée.
+printf '[Unit]\nDescription=t\n[Timer]\nOnCalendar=@REPAIR_ONCALENDAR@\nUnit=hubctl-repair.service\n[Install]\nWantedBy=timers.target\n' \
+    > "$SVC/root/hubctl_src/packaging/hubctl-repair.timer"
+: > "$SVC/systemctl.log"
+out="$(PATH="$SVC/bin:$PATH" SYSTEMCTL_LOG="$SVC/systemctl.log" SYSTEMD_UNIT_DIR="$SVC/etc" \
+    bash -c "source '$LIB'; ROOT_DIR='$SVC/root'; REAL_USER=test; docker0_gateway() { return 1; }; install_host_service repair.timer")" \
+    || fail "install_host_service repair.timer : doit réussir — $out"
+tunit="$SVC/etc/hubctl-repair.timer"
+[ -f "$tunit" ] || fail "le timer rendu doit être posé — $out"
+grep -q '^OnCalendar=\*-\*-\* 04:30:00$' "$tunit" || fail "OnCalendar par défaut attendu (04:30) : $(cat "$tunit")"
+grep -q "enable --now hubctl-repair.timer" "$SVC/systemctl.log" || fail "enable --now du timer attendu"
+pass "timer : install_host_service repair.timer = rendu + enable --now (OnCalendar par défaut)"
+
+: > "$SVC/systemctl.log"
+out="$(REPAIR_TIMER_ONELINER='*-*-* 05:45:00' PATH="$SVC/bin:$PATH" SYSTEMCTL_LOG="$SVC/systemctl.log" SYSTEMD_UNIT_DIR="$SVC/etc" \
+    bash -c "source '$LIB'; ROOT_DIR='$SVC/root'; REAL_USER=test; docker0_gateway() { return 1; }; install_host_service repair.timer")" \
+    || fail "timer surchargé : doit réussir — $out"
+grep -q '^OnCalendar=\*-\*-\* 05:45:00$' "$tunit" || fail "OnCalendar surchargé attendu : $(cat "$tunit")"
+pass "timer : @REPAIR_ONCALENDAR@ surchargé via REPAIR_TIMER_ONELINER"
+
+# ── install.sh pose les QUATRE unités hôtes ────────────────────────────────
+# (atelier, update, repair, repair.timer) : le remède `sudo ./install.sh`
+# doit couvrir l'univers complet de la détection --check.
+grep -q "install_host_service repair$" install.sh || fail "install.sh doit poser hubctl-repair.service"
+grep -q "install_host_service repair.timer" install.sh || fail "install.sh doit poser hubctl-repair.timer"
+pass "install.sh : pose les quatre unités hôtes (atelier, update, repair, repair.timer)"
+
 echo ""
-echo "✅ test_install_sh.sh : 22 cas OK"
+echo "✅ test_install_sh.sh : 25 cas OK"

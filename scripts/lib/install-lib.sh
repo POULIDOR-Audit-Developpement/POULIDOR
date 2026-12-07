@@ -256,6 +256,7 @@ render_unit() {  # render_unit <fichier-unit> : unit rendue sur stdout ; 1 si re
     if ! out="$(sed -e "s|@REAL_USER@|$REAL_USER|g" \
              -e "s|@PARC_ROOT@|$ROOT_DIR|g" \
              -e "s|@DOCKER_GATEWAY@|$gw|g" \
+             -e "s|@REPAIR_ONCALENDAR@|$(repair_oncalendar)|g" \
              "$origin")"; then
         warn "Rendu de l'unit impossible — $unit ignoré (relancer ./install.sh)" >&2
         return 1
@@ -269,39 +270,55 @@ render_unit() {  # render_unit <fichier-unit> : unit rendue sur stdout ; 1 si re
     printf '%s\n' "$out"
 }
 
-install_host_service() {  # install_host_service <nom> : 0 si le service est posé et activé
-    local nom="$1"
-    local dst="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/hubctl-$nom.service"
+repair_oncalendar() {  # horaire du cycle nocturne : REPAIR_TIMER_ONELINER (env ou .env du Hub) sinon 04:30
+    local oncal="${REPAIR_TIMER_ONELINER:-}"
+    if [ -z "$oncal" ] && [ -f "$ROOT_DIR/HUB_base/.env" ]; then
+        oncal="$(grep -E '^REPAIR_TIMER_ONELINER=' "$ROOT_DIR/HUB_base/.env" 2>/dev/null | tail -n1 | cut -d= -f2-)"
+    fi
+    printf '%s' "${oncal:-*-*-* 04:30:00}"
+}
+
+install_host_service() {  # install_host_service <nom[.service|.timer]> : 0 si l'unité est posée et activée
+    # Le suffixe .timer est accepté (ex. « repair.timer ») : la détection
+    # `--check` scanne tous les gabarits packaging/*.service et *.timer — le
+    # remède `sudo ./install.sh` doit couvrir le même univers, sinon une étape
+    # hôte détectée ne peut jamais être levée.
+    local nom="$1" ext="service" label="Service"
+    case "$nom" in
+        *.timer) ext="timer" ; nom="${nom%.timer}" ; label="Timer" ;;
+        *.service) nom="${nom%.service}" ;;
+    esac
+    local dst="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/hubctl-$nom.$ext"
     local rendered="" tmp="" errf=""
-    errf="$(mktemp)" || { warn "mktemp indisponible — service $nom ignoré (relancer ./install.sh)"; return 1; }
-    if ! rendered="$(render_unit "hubctl-$nom.service" 2>"$errf")"; then
+    errf="$(mktemp)" || { warn "mktemp indisponible — unité $nom ignorée (relancer ./install.sh)"; return 1; }
+    if ! rendered="$(render_unit "hubctl-$nom.$ext" 2>"$errf")"; then
         if [ -s "$errf" ]; then
             warn "$(cat "$errf")"
         else
-            warn "Rendu de l'unit impossible — service $nom ignoré (relancer ./install.sh)"
+            warn "Rendu de l'unit impossible — unité $nom ignorée (relancer ./install.sh)"
         fi
         rm -f "$errf"
         return 1
     fi
     rm -f "$errf"
     if ! tmp="$(mktemp)"; then
-        warn "mktemp indisponible — service $nom ignoré (relancer ./install.sh)"
+        warn "mktemp indisponible — unité $nom ignorée (relancer ./install.sh)"
         return 1
     fi
     printf '%s\n' "$rendered" > "$tmp"
     if [ ! -f "$dst" ] || ! cmp -s "$tmp" "$dst"; then
         install -m 644 "$tmp" "$dst"
         systemctl daemon-reload
-        if systemctl is-active --quiet "hubctl-$nom.service"; then
-            systemctl restart "hubctl-$nom.service"
-            ok "Service $nom mis à jour et redémarré"
+        if systemctl is-active --quiet "hubctl-$nom.$ext"; then
+            systemctl restart "hubctl-$nom.$ext"
+            ok "$label $nom mis à jour et redémarré"
         else
-            systemctl enable --now "hubctl-$nom.service" >/dev/null 2>&1
-            ok "Service $nom installé et activé"
+            systemctl enable --now "hubctl-$nom.$ext" >/dev/null 2>&1
+            ok "$label $nom installé et activé"
         fi
     else
-        systemctl enable --now "hubctl-$nom.service" >/dev/null 2>&1
-        ok "Service $nom déjà à jour"
+        systemctl enable --now "hubctl-$nom.$ext" >/dev/null 2>&1
+        ok "$label $nom déjà à jour"
     fi
     rm -f "$tmp"
     return 0

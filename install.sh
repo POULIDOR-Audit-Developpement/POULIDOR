@@ -435,6 +435,8 @@ else
     install_host_service atelier
 fi
 install_host_service update
+install_host_service repair
+install_host_service repair.timer
 say ""
 
 # ── Phase 3.5 : Runner CI GitHub (self-hosted) — en opt-in (--runner) ────────
