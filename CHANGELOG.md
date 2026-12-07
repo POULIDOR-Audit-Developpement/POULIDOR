@@ -1,3 +1,35 @@
+## [0.95.0] - 7 décembre 2026
+
+### ⚡ Pointeur hubctl 0.29.0 — moteur transactionnel de mise à jour du Hub (livraison 1)
+- `hubctl_src` 0.28.2 → **0.29.0** : moteur de mise à jour du Hub journalisé,
+  repris après coupure, avec retour arrière base comprise (détail dans le
+  CHANGELOG de hubctl). Aucun changement de `HUB_base` : le bouton actuel du
+  Hub fonctionne via les adaptateurs du démon.
+- **`install.sh --check`** : nouveau mode **sans root**, en lecture seule, qui
+  liste en une ligne JSON les étapes hôte qu'une installation à jour
+  exigerait (paquets des listes d'installation, unités systemd dérivantes,
+  plancher Compose, groupe docker, pools d'adresses du démon). C'est l'unique
+  source de vérité des étapes hôte pour le moteur de mise à jour. Listes de
+  paquets et plancher compose désormais partagés entre l'installation et le
+  contrôle (`scripts/lib/install-lib.sh`).
+- **`install.sh` pose les quatre unités hôtes** (atelier, update, repair,
+  repair.timer) : le remède `sudo ./install.sh` couvre tout ce que `--check`
+  détecte. Le service de réparation (one-shot) est activé **sans être
+  démarré** : `enable --now` attendait la fin du premier cycle de réparation et
+  propageait son code de sortie (1 = remède en attente), tuant `install.sh` en
+  silence sous `set -e`. Aucune activation d'unité n'est plus fatale.
+  `render_unit` substitue `@REPAIR_ONCALENDAR@` (`REPAIR_TIMER_ONELINER` du
+  `.env` du Hub, sinon `*-*-* 04:30:00`). Tests : 27 cas
+  (`scripts/tests/test_install_sh.sh`).
+- Harnais d'installation fraîche (`scripts/test-fresh-install.sh`) : check
+  `update-plan` — le moteur répond sur une installation de zéro (méta renommé
+  `main`, `--dry-run` en option globale).
+- `docs/ops/mise-a-jour.md` : la mise à jour du Hub par le moteur
+  transactionnel (journal, étapes hôte, source, budgets, codes de retour,
+  transition).
+- **Transition unique par station** : après le `git pull` qui apporte le
+  moteur, `sudo systemctl restart hubctl-update` — sinon la commande
+  `update hub` signale l'ancien démon et donne la consigne.
 ## [0.94.0] - 6 décembre 2026
 
 ### ⚡ Pointeur HUB_base 3.124.0 — livraison 2 des impasses M2M
