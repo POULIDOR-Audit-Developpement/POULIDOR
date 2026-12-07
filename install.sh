@@ -15,9 +15,12 @@ set -euo pipefail
 #   sudo ./install.sh              # Installation idempotente (relançable sans risque)
 #   sudo ./install.sh --force      # Force la réinit du Hub (.env régénéré)
 #   sudo ./install.sh --runner     # Installe aussi le runner CI GitHub (opt-in)
+#   ./install.sh --check           # Sans root : JSON des étapes hôte (lecture seule,
+#                                  #   appelé par le moteur de mise à jour)
 #   sudo ./install.sh --help       # Aide
 #
-# Les fonctions (parsing, phase runner CI, guidance de fin) vivent dans
+# Les fonctions (parsing, phase runner CI, guidance de fin, rendu d'unit,
+# listes de paquets, plancher compose, mode --check) vivent dans
 # scripts/lib/install-lib.sh — testées par scripts/tests/test_install_sh.sh.
 # =============================================================================
 
@@ -34,6 +37,16 @@ export DEBIAN_FRONTEND=noninteractive
 source "$ROOT_DIR/scripts/lib/install-lib.sh"
 
 install_parse_args "$@"
+
+# ── Mode --check : étapes hôte requises, SANS root (lecture seule) ───────────
+# Appelé par le moteur de mise à jour (hubctl) à l'étape Préparer — une seule
+# source de vérité (spec §9). AVANT le contrôle sudo : le moteur tourne en
+# simple utilisateur, rien n'est jamais écrit ni installé ici.
+if $CHECK; then
+    REAL_USER="${SUDO_USER:-$(id -un)}"
+    install_check
+    exit 0
+fi
 
 # ── Mode désinstallation (avant toute phase d'installation) ─────────────────
 # Retire ce que l'installation a posé sur l'hôte : unités systemd (root),
@@ -112,7 +125,9 @@ say "  Mise à jour des dépôts apt..."
 apt-get update -qq
 
 # 1b. Installer curl et gnupg (requis pour ajouter le repo Docker) s'ils manquent
-PACKAGES_BASE=("curl" "ca-certificates" "gnupg")
+# Listes de paquets : fonctions de scripts/lib/install-lib.sh (unique source de
+# vérité — partagées avec le mode --check, consommées par read -r -a).
+read -r -a PACKAGES_BASE <<< "$(install_packages_base | tr '\n' ' ')"
 for pkg in "${PACKAGES_BASE[@]}"; do
     if ! dpkg -s "$pkg" &>/dev/null; then
         apt-get install -y -qq "$pkg" >/dev/null
@@ -182,43 +197,12 @@ else
     ok "Repo officiel GitHub CLI configuré"
 fi
 
-# 1d. Installer les paquets (idempotent)
+# 1d. Installer les paquets (idempotent) — listes de la lib, même variable de
+# voie que l'ajout du repo (DOCKER_FROM_REPO).
 if $DOCKER_FROM_REPO; then
-    PACKAGES=(
-        "docker-ce"
-        "docker-ce-cli"
-        "containerd.io"
-        "docker-compose-plugin"
-        "python3"
-        "python3-venv"
-        "python3-pip"
-        "git"
-        "make"
-        "openssl"
-        "curl"
-        "iproute2"
-        "rsync"
-        "gh"
-        "nodejs"
-        "npm"
-    )
+    read -r -a PACKAGES <<< "$( { install_packages_docker_repo; install_packages_common; } | tr '\n' ' ')"
 else
-    PACKAGES=(
-        "docker.io"
-        "docker-compose-v2"
-        "python3"
-        "python3-venv"
-        "python3-pip"
-        "git"
-        "make"
-        "openssl"
-        "curl"
-        "iproute2"
-        "rsync"
-        "gh"
-        "nodejs"
-        "npm"
-    )
+    read -r -a PACKAGES <<< "$( { install_packages_docker_distro; install_packages_common; } | tr '\n' ' ')"
 fi
 
 INSTALLED=0
@@ -341,13 +325,8 @@ fi
 # socle échoue — cf. docs/superpowers/specs/2026-11-27-cadrage-apps-fines-docker29.md (§2, §5-A1).
 # Comparaison sémantique via sort -V (5.7.0 < 5.10.0) ; docker/compose absent est
 # déjà bloqué par le contrôle 2d ci-dessus (err + exit 1), on ne le double pas.
-version_ge() {  # true si $1 ≥ $2 (préfixe 'v' toléré, ex. v5.8.1)
-    [ "$(printf '%s\n%s\n' "$2" "${1#v}" | sort -V | head -n1)" == "$2" ]
-}
-COMPOSE_FLOOR="5.7.0"
-compose_meets_floor() {  # true si version courte $1 lisible ET ≥ plancher
-    [[ "${1}" =~ ^v?[0-9]+(\.[0-9]+)+$ ]] && version_ge "${1}" "${COMPOSE_FLOOR}"
-}
+# version_ge / compose_meets_floor / COMPOSE_FLOOR : dans scripts/lib/install-lib.sh
+# (partagés avec le mode --check).
 if ! compose_meets_floor "${COMPOSE_VER}"; then
     warn "Compose ${COMPOSE_VER} < plancher ${COMPOSE_FLOOR} — tentative de mise à niveau..."
     # Même variable de voie que l'installation (L149-172) : repo Docker officiel
@@ -456,6 +435,8 @@ else
     install_host_service atelier
 fi
 install_host_service update
+install_host_service repair --no-start
+install_host_service repair.timer
 say ""
 
 # ── Phase 3.5 : Runner CI GitHub (self-hosted) — en opt-in (--runner) ────────

@@ -12,7 +12,8 @@
 # install.sh est un script sudo linéaire (apt, systemctl, usermod) : il ne peut
 # pas être chargé dans un test. Les morceaux qui portent un comportement à
 # verrouiller vivent ici — parsing des arguments, phase « runner CI », guidance
-# de fin d'installation.
+# de fin d'installation, rendu des unit systemd, listes de paquets et plancher
+# compose (uniques sources de vérité), mode --check sans root.
 
 # ── Couleurs & helpers ───────────────────────────────────────────────────────
 
@@ -37,11 +38,13 @@ err()  { echo -e "  ${RED}✗${NC} $1"; exit 1; }
 
 install_usage() {
     say "Usage : sudo $0 [--force] [--runner] [--help]"
+    say "        $0 --check   (sans root : étapes hôte en JSON)"
     say ""
     say "  Installation automatique de POULIDOR (prérequis + Hub)."
     say "  Idempotent : relançable sans risque."
     say ""
     say "  --force    Force la réinitialisation du Hub (.env régénéré)."
+    say "  --check    Sans root : liste en JSON les étapes hôte qu'une installation à jour exigerait."
     say "  --runner   Installe aussi le runner CI GitHub self-hosted (GH_PAT ou prompt)."
     say "  --uninstall Désinstalle hubctl du serveur (unités systemd, état, marker shell)"
     say "             — les DONNÉES (volumes docker) ne sont PAS supprimées."
@@ -52,9 +55,11 @@ install_parse_args() {
     FORCE=false
     RUNNER=false
     UNINSTALL=false
+    CHECK=false
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --force) FORCE=true; shift ;;
+            --check) CHECK=true; shift ;;
             --runner) RUNNER=true; shift ;;
             --no-runner) RUNNER=false; shift ;;  # compat : le runner est désormais en opt-in
             --uninstall) UNINSTALL=true; shift ;;
@@ -216,68 +221,280 @@ docker0_gateway() {  # passerelle du réseau bridge de Docker (docker0), vide si
     printf '%s' "${gw//[[:space:]]/}"
 }
 
-install_host_service() {  # install_host_service <nom> : 0 si le service est posé et activé
-    local nom="$1"
-    local src="$ROOT_DIR/hubctl_src/packaging/hubctl-$nom.service"
-    local dst="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/hubctl-$nom.service"
-    local tmp="" origin="$src" gw=""
+# ── Rendu d'unit systemd (extrait de install_host_service) ───────────────────
+# render_unit <fichier-unit> (ex. hubctl-update.service) imprime l'unit rendue
+# sur stdout — RIEN d'autre sur stdout, pour que les appelants puissent la
+# capturer proprement. TOUS les diagnostics (repli .rendered/, gabarit absent,
+# rendu incomplet) vont sur stderr : l'appelant décide du canal final
+# (install_host_service les réémet sur stdout ; install_check les met en info).
+render_unit() {  # render_unit <fichier-unit> : unit rendue sur stdout ; 1 si rendu impossible
+    local unit="$1"
+    local src="$ROOT_DIR/hubctl_src/packaging/$unit"
+    local origin="$src" gw="" out=""
     if [ ! -f "$src" ]; then
-        warn "Gabarit d'unit introuvable ($src) — service $nom ignoré"
+        warn "Gabarit d'unit introuvable ($src) — service ${unit} ignoré" >&2
         return 1
     fi
     # L'installeur rend le GABARIT lui-même, passerelle docker0 comprise. Le
     # rendu mis en cache par `hubctl init` (.rendered/) n'est qu'un repli quand
     # la passerelle est indéterminable : ce cache n'est pas re-rendu lors d'une
     # montée de version, et une unit périmée restait posée (verdict VM 26/11).
-    local rendered="$ROOT_DIR/hubctl_src/packaging/.rendered/hubctl-$nom.service"
     if grep -q '@DOCKER_GATEWAY@' "$src"; then
         gw="$(docker0_gateway)"
         gw="${gw//[[:space:]]/}"   # défensif : jamais de blanc dans une adresse
         if [ -z "$gw" ]; then
-            if [ -s "$rendered" ]; then
-                origin="$rendered"
-                warn "Passerelle docker0 indéterminable — repli sur l'unit rendue par ./hubctl init ($rendered)"
+            if [ -s "$ROOT_DIR/hubctl_src/packaging/.rendered/$unit" ]; then
+                origin="$ROOT_DIR/hubctl_src/packaging/.rendered/$unit"
+                warn "Passerelle docker0 indéterminable — repli sur l'unit rendue par ./hubctl init ($origin)" >&2
             else
                 # Jamais une unit « --host » vide : on ne pose rien.
-                warn "Passerelle docker0 indéterminable et pas d'unit rendue par ./hubctl init — service $nom non posé (lancez ./hubctl init, puis relancez ./install.sh)"
+                warn "Passerelle docker0 indéterminable et pas d'unit rendue par ./hubctl init — $unit non posé (lancez ./hubctl init, puis relancez ./install.sh)" >&2
                 return 1
             fi
         fi
     fi
-    if ! tmp="$(mktemp)"; then
-        warn "mktemp indisponible — service $nom ignoré (relancer ./install.sh)"
-        return 1
-    fi
-    if ! sed -e "s|@REAL_USER@|$REAL_USER|g" \
+    if ! out="$(sed -e "s|@REAL_USER@|$REAL_USER|g" \
              -e "s|@PARC_ROOT@|$ROOT_DIR|g" \
              -e "s|@DOCKER_GATEWAY@|$gw|g" \
-             "$origin" > "$tmp"; then
-        rm -f "$tmp"
-        warn "Rendu de l'unit impossible — service $nom ignoré (relancer ./install.sh)"
+             -e "s|@REPAIR_ONCALENDAR@|$(repair_oncalendar)|g" \
+             "$origin")"; then
+        warn "Rendu de l'unit impossible — $unit ignoré (relancer ./install.sh)" >&2
         return 1
     fi
     # Un placeholder non substitué (ex. @DOCKER_GATEWAY@ sans rendu hubctl)
     # donnerait une unit système cassée : on ne pose rien.
-    if grep -qE '@[A-Z_]+@' "$tmp"; then
-        rm -f "$tmp"
-        warn "Rendu de l'unit $nom incomplet (placeholder non substitué) — lancez d'abord ./hubctl init, puis relancez ./install.sh"
+    if grep -qE '@[A-Z_]+@' <<<"$out"; then
+        warn "Rendu de l'unit $unit incomplet (placeholder non substitué) — lancez d'abord ./hubctl init, puis relancez ./install.sh" >&2
         return 1
     fi
-    if [ ! -f "$dst" ] || ! cmp -s "$tmp" "$dst"; then
-        install -m 644 "$tmp" "$dst"
-        systemctl daemon-reload
-        if systemctl is-active --quiet "hubctl-$nom.service"; then
-            systemctl restart "hubctl-$nom.service"
-            ok "Service $nom mis à jour et redémarré"
+    printf '%s\n' "$out"
+}
+
+repair_oncalendar() {  # horaire du cycle nocturne : REPAIR_TIMER_ONELINER (env ou .env du Hub) sinon 04:30
+    local oncal="${REPAIR_TIMER_ONELINER:-}"
+    if [ -z "$oncal" ] && [ -f "$ROOT_DIR/HUB_base/.env" ]; then
+        oncal="$(grep -E '^REPAIR_TIMER_ONELINER=' "$ROOT_DIR/HUB_base/.env" 2>/dev/null | tail -n1 | cut -d= -f2-)"
+    fi
+    printf '%s' "${oncal:-*-*-* 04:30:00}"
+}
+
+install_host_service() {  # install_host_service <nom[.service|.timer]> : 0 si l'unité est posée et activée
+    # Le suffixe .timer est accepté (ex. « repair.timer ») : la détection
+    # `--check` scanne tous les gabarits packaging/*.service et *.timer — le
+    # remède `sudo ./install.sh` doit couvrir le même univers, sinon une étape
+    # hôte détectée ne peut jamais être levée.
+    local nom="$1" ext="service" label="Service" no_start=0
+    [ "${2:-}" = "--no-start" ] && no_start=1
+    case "$nom" in
+        *.timer) ext="timer" ; nom="${nom%.timer}" ; label="Timer" ;;
+        *.service) nom="${nom%.service}" ;;
+    esac
+    local dst="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/hubctl-$nom.$ext"
+    local rendered="" tmp="" errf="" changed=0 unit="" out=""
+    errf="$(mktemp)" || { warn "mktemp indisponible — unité $nom ignorée (relancer ./install.sh)"; return 1; }
+    if ! rendered="$(render_unit "hubctl-$nom.$ext" 2>"$errf")"; then
+        if [ -s "$errf" ]; then
+            warn "$(cat "$errf")"
         else
-            systemctl enable --now "hubctl-$nom.service" >/dev/null 2>&1
-            ok "Service $nom installé et activé"
+            warn "Rendu de l'unit impossible — unité $nom ignorée (relancer ./install.sh)"
+        fi
+        rm -f "$errf"
+        return 1
+    fi
+    rm -f "$errf"
+    if ! tmp="$(mktemp)"; then
+        warn "mktemp indisponible — unité $nom ignorée (relancer ./install.sh)"
+        return 1
+    fi
+    printf '%s\n' "$rendered" > "$tmp"
+    # Contrat « jamais fatal » (constat labo 07/12 : `enable --now` d'un service
+    # one-shot attend la fin du cycle et propage son code de sortie → install.sh
+    # mourait en silence sous set -e) : un échec systemd est signalé, il
+    # n'arrête jamais l'installeur.
+    if [ ! -f "$dst" ] || ! cmp -s "$tmp" "$dst"; then
+        changed=1
+        install -m 644 "$tmp" "$dst"
+        systemctl daemon-reload || warn "daemon-reload impossible — à relancer : sudo systemctl daemon-reload"
+    fi
+    unit="hubctl-$nom.$ext"
+    if [ "$no_start" = 1 ]; then
+        # Service one-shot piloté par un timer (ex. hubctl-repair.service) :
+        # activé SANS être démarré — `enable --now` attendrait la fin du
+        # premier cycle de réparation et propagerait son code de sortie.
+        if out="$(systemctl enable "$unit" 2>&1)"; then
+            ok "$label $nom activé sans démarrage (piloté par son timer)"
+        else
+            warn "Activation de $unit impossible — $out"
+        fi
+    elif [ "$changed" = 1 ] && systemctl is-active --quiet "$unit"; then
+        if out="$(systemctl restart "$unit" 2>&1)"; then
+            ok "$label $nom mis à jour et redémarré"
+        else
+            warn "Redémarrage de $unit impossible — $out"
         fi
     else
-        systemctl enable --now "hubctl-$nom.service" >/dev/null 2>&1
-        ok "Service $nom déjà à jour"
+        if out="$(systemctl enable --now "$unit" 2>&1)"; then
+            if [ "$changed" = 1 ]; then ok "$label $nom installé et activé"; else ok "$label $nom déjà à jour"; fi
+        else
+            warn "Activation de $unit impossible — $out"
+        fi
     fi
     rm -f "$tmp"
+    return 0
+}
+
+# ── Mode --check : étapes hôte sans root (lecture seule) ─────────────────────
+# Le moteur de mise à jour (hubctl) lance `install.sh --check` en simple
+# utilisateur à l'étape Préparer — UNE SEULE source de vérité pour les étapes
+# hôte, jamais de contrôle dupliqué côté hubctl (spec §9 du design « Refonte
+# du système de mise à jour »). Contrat :
+#   - une seule ligne JSON sur stdout : {"checked_at", "host_steps": [{id,
+#     detail}], "info": []} — le blocage se lit dans host_steps, le code de
+#     sortie est 0 dans tous les cas ;
+#   - tout en lecture seule : jamais apt, jamais systemctl start, aucune
+#     écriture disque ; les diagnostics vont sur stderr ;
+#   - genres d'étape : package, unit, compose, group, daemon_json.
+# Les listes de paquets et le plancher compose ci-dessous sont LES MÊMES que
+# ceux de l'installation (unique source de vérité — install.sh les consomme).
+
+install_packages_base() {  # prérequis pour ajouter le repo Docker officiel
+    printf '%s\n' curl ca-certificates gnupg
+}
+
+install_packages_docker_repo() {  # voie repo Docker officiel (DOCKER_FROM_REPO=true)
+    printf '%s\n' docker-ce docker-ce-cli containerd.io docker-compose-plugin
+}
+
+install_packages_docker_distro() {  # voie paquets distro (repo Docker indisponible)
+    printf '%s\n' docker.io docker-compose-v2
+}
+
+install_packages_common() {  # outils, quelle que soit la voie docker
+    printf '%s\n' python3 python3-venv python3-pip git make openssl curl iproute2 rsync gh nodejs npm
+}
+
+installed_ok() {  # paquet $1 en statut « install ok installed » (lecture seule)
+    [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" = "install ok installed" ]
+}
+
+# Plancher compose ≥ 5.7.0 (gate entitlements fs.read de docker ≥ 29) —
+# buildx ≥ 0.37.2 (CVE-2026-93325) enforce les entitlements fichiers même en
+# bake rawjson : en dessous de compose 5.7.0 (PR #14325, auto-grant des contexts
+# socle et du dockerfile hors contexte), tout `docker compose build` d'app fine
+# socle échoue — cf. docs/superpowers/specs/2026-11-27-cadrage-apps-fines-docker29.md (§2, §5-A1).
+# Comparaison sémantique via sort -V (5.7.0 < 5.10.0).
+COMPOSE_FLOOR="5.7.0"
+version_ge() {  # true si $1 ≥ $2 (préfixe 'v' toléré, ex. v5.8.1)
+    [ "$(printf '%s\n%s\n' "$2" "${1#v}" | sort -V | head -n1)" == "$2" ]
+}
+compose_meets_floor() {  # true si version courte $1 lisible ET ≥ plancher
+    [[ "${1}" =~ ^v?[0-9]+(\.[0-9]+)+$ ]] && version_ge "${1}" "${COMPOSE_FLOOR}"
+}
+
+# daemon.json : surchargeable pour les tests (l'utilisateur simple ne peut pas
+# créer /etc/docker/daemon.json — les scénarios --check doivent être
+# déterministes sur toute machine).
+DAEMON_JSON="${DAEMON_JSON:-/etc/docker/daemon.json}"
+daemon_pools_present() {  # 0 si daemon.json lisible ET les deux pools en /24
+    [ -r "$DAEMON_JSON" ] || return 1
+    python3 - "$DAEMON_JSON" 2>/dev/null <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        cfg = json.load(f)
+except Exception:
+    sys.exit(1)
+pools = cfg.get("default-address-pools") or []
+have = {(p.get("base"), p.get("size")) for p in pools if isinstance(p, dict)}
+want = {("172.16.0.0/12", 24), ("10.200.0.0/14", 24)}
+sys.exit(0 if want <= have else 1)
+PY
+}
+
+install_check() {  # une ligne JSON sur stdout ; code 0 dans tous les cas
+    local unit_dir="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+    local pkg unit tmpl rendered ver st why
+    local -a steps=() infos=() pkgs=() checked=("")
+    # stdout est réservé au JSON : render_unit n'y parle que de l'unit, les
+    # avertissements passent sur stderr.
+    while IFS= read -r pkg; do pkgs+=("$pkg"); done < <(install_packages_base; install_packages_common)
+
+    # 1. Paquets — docker-ce/docker.io et docker-compose-plugin/docker-compose-v2
+    #    sont deux voies pour le même rôle (repo Docker officiel vs paquet distro).
+    if ! installed_ok docker-ce && ! installed_ok docker.io; then
+        steps+=("package:docker-ce"$'\t'"Docker absent (docker-ce ou docker.io)")
+    fi
+    if ! installed_ok docker-compose-plugin && ! installed_ok docker-compose-v2; then
+        steps+=("package:docker-compose-plugin"$'\t'"Docker Compose absent (docker-compose-plugin ou docker-compose-v2)")
+    fi
+    for pkg in "${pkgs[@]}"; do
+        case " ${checked[*]} " in *" $pkg "*) continue ;; esac   # curl est dans deux listes
+        checked+=("$pkg")
+        installed_ok "$pkg" || steps+=("package:$pkg"$'\t'"Paquet manquant : $pkg")
+    done
+
+    local errf
+    errf="$(mktemp)" || errf=""
+
+    # 2. Unités systemd — chaque gabarit du parc comparé au fichier posé.
+    for tmpl in "$ROOT_DIR"/hubctl_src/packaging/hubctl-*.service \
+                "$ROOT_DIR"/hubctl_src/packaging/hubctl-*.timer; do
+        [ -f "$tmpl" ] || continue
+        unit="${tmpl##*/}"
+        if ! rendered="$(render_unit "$unit" 2>"${errf:-/dev/null}")"; then
+            why="rendu impossible"
+            if [ -n "$errf" ] && [ -s "$errf" ]; then why="$(tr '\n' ' ' <"$errf")"; fi
+            [ -n "$errf" ] && : >"$errf"
+            infos+=("unité $unit non vérifiable : $why")
+            continue
+        fi
+        if [ ! -f "$unit_dir/$unit" ] || ! cmp -s <(printf '%s\n' "$rendered") "$unit_dir/$unit"; then
+            steps+=("unit:$unit"$'\t'"Unité $unit absente ou différente du gabarit rendu")
+        fi
+    done
+    [ -n "$errf" ] && rm -f "$errf"
+
+    # 3. Plancher compose (mêmes règles que la phase 2d de l'installation).
+    ver="$(docker compose version --short 2>/dev/null || true)"
+    if ! compose_meets_floor "$ver"; then
+        steps+=("compose:docker-compose"$'\t'"Docker Compose ${ver:-version indéterminée} < plancher ${COMPOSE_FLOOR} (builds d'apps fines impossibles)")
+    fi
+
+    # 4. Groupe docker (idempotent côté installation : usermod -aG).
+    if ! id -nG "${REAL_USER:-}" 2>/dev/null | grep -qw docker; then
+        steps+=("group:docker"$'\t'"Utilisateur ${REAL_USER:-?} hors du groupe docker")
+    fi
+
+    # 5. Pools d'adresses Docker — fichier absent = informatif (l'installation
+    #    le créera) ; illisible = « inconnu », informatif (spec §9) ; lisible et
+    #    pools absents = étape hôte.
+    if [ ! -e "$DAEMON_JSON" ]; then
+        infos+=("daemon.json absent ($DAEMON_JSON) — l'installation créera les pools d'adresses (172.16/12 + 10.200/14 en /24)")
+    elif [ ! -r "$DAEMON_JSON" ]; then
+        infos+=("daemon.json illisible (droits ?) — état des pools d'adresses inconnu")
+    elif ! daemon_pools_present; then
+        steps+=("daemon_json:docker-daemon"$'\t'"Pools d'adresses Docker absents de daemon.json (attendus : 172.16.0.0/12 et 10.200.0.0/14 en /24)")
+    fi
+
+    # Une seule ligne JSON valide ; python3 stdlib construit et échappe.
+    local -a payload=("")
+    for st in "${steps[@]}"; do payload+=("step:$st"); done
+    for st in "${infos[@]}"; do payload+=("info:$st"); done
+    python3 - "${payload[@]}" <<'PY'
+import json, sys
+from datetime import datetime, timezone
+steps, infos = [], []
+for a in sys.argv[1:]:
+    if a.startswith("step:"):
+        steps.append(a[5:])
+    elif a.startswith("info:"):
+        infos.append(a[5:])
+print(json.dumps({
+    "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    "host_steps": [dict(zip(("id", "detail"), s.split("\t", 1))) for s in steps],
+    "info": infos,
+}, ensure_ascii=False))
+PY
     return 0
 }
 
