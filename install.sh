@@ -435,7 +435,7 @@ else
     install_host_service atelier
 fi
 install_host_service update
-install_host_service repair
+install_host_service repair --no-start
 install_host_service repair.timer
 say ""
 

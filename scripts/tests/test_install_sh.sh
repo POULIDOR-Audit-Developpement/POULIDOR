@@ -347,12 +347,49 @@ out="$(REPAIR_TIMER_ONELINER='*-*-* 05:45:00' PATH="$SVC/bin:$PATH" SYSTEMCTL_LO
 grep -q '^OnCalendar=\*-\*-\* 05:45:00$' "$tunit" || fail "OnCalendar surchargé attendu : $(cat "$tunit")"
 pass "timer : @REPAIR_ONCALENDAR@ surchargé via REPAIR_TIMER_ONELINER"
 
+# ── Service one-shot (réparation) : activé SANS démarrage, jamais fatal ────
+# Constat labo 07/12 : `enable --now` sur hubctl-repair.service attend la fin
+# du premier cycle de réparation et propage son code de sortie (1 = remède en
+# attente de validation) → install.sh mourait en silence sous set -e.
+printf '[Unit]\nDescription=r\n[Service]\nType=oneshot\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n' \
+    > "$SVC/root/hubctl_src/packaging/hubctl-repair.service"
+: > "$SVC/systemctl.log"
+out="$(PATH="$SVC/bin:$PATH" SYSTEMCTL_LOG="$SVC/systemctl.log" SYSTEMD_UNIT_DIR="$SVC/etc" \
+    bash -c "source '$LIB'; set -e; ROOT_DIR='$SVC/root'; REAL_USER=test; docker0_gateway() { return 1; }; install_host_service repair --no-start")" \
+    || fail "install_host_service repair --no-start : doit réussir — $out"
+[ -f "$SVC/etc/hubctl-repair.service" ] || fail "le service de réparation doit être posé — $out"
+grep -q "systemctl enable hubctl-repair.service$" "$SVC/systemctl.log" || fail "enable (sans --now) attendu pour le one-shot : $(cat "$SVC/systemctl.log")"
+grep -q -- "--now hubctl-repair.service" "$SVC/systemctl.log" && fail "un service one-shot piloté par timer ne doit pas être démarré par l'installeur"
+grep -q "activé sans démarrage" <<<"$out" || fail "message « activé sans démarrage » attendu — $out"
+pass "one-shot : activé sans démarrage (jamais de cycle de réparation dans install.sh)"
+
+# Une activation qui échoue ne doit JAMAIS tuer install.sh (contrat « jamais fatal »).
+# Stub dédié : enable échoue ; restauré juste après (les cas suivants réutilisent le stub normal).
+cat > "$SVC/bin/systemctl.refus" <<'STUBREFUS'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$SYSTEMCTL_LOG"
+if [ "$1" = "enable" ]; then echo "Unit not found" >&2; exit 1; fi
+if [ "$1" = "is-active" ]; then exit 3; fi
+exit 0
+STUBREFUS
+chmod +x "$SVC/bin/systemctl.refus"
+cp "$SVC/bin/systemctl" "$SVC/bin/systemctl.normal"
+cp "$SVC/bin/systemctl.refus" "$SVC/bin/systemctl"
+: > "$SVC/systemctl.log"
+out="$(PATH="$SVC/bin:$PATH" SYSTEMCTL_LOG="$SVC/systemctl.log" SYSTEMD_UNIT_DIR="$SVC/etc" \
+    bash -c "source '$LIB'; set -e; ROOT_DIR='$SVC/root'; REAL_USER=test; docker0_gateway() { return 1; }; install_host_service test; echo SURVIVANT")" \
+    || fail "un enable en échec ne doit pas arrêter l'appelant (set -e) — $out"
+cp "$SVC/bin/systemctl.normal" "$SVC/bin/systemctl"
+grep -q "SURVIVANT" <<<"$out" || fail "l'appelant doit survivre à un enable en échec — $out"
+grep -q "Activation de hubctl-test.service impossible" <<<"$out" || fail "un avertissement explicite est attendu — $out"
+pass "unité hôte : activation en échec → avertissement, install.sh continue"
+
 # ── install.sh pose les QUATRE unités hôtes ────────────────────────────────
 # (atelier, update, repair, repair.timer) : le remède `sudo ./install.sh`
 # doit couvrir l'univers complet de la détection --check.
-grep -q "install_host_service repair$" install.sh || fail "install.sh doit poser hubctl-repair.service"
+grep -q "install_host_service repair --no-start$" install.sh || fail "install.sh doit poser hubctl-repair.service sans le démarrer"
 grep -q "install_host_service repair.timer" install.sh || fail "install.sh doit poser hubctl-repair.timer"
 pass "install.sh : pose les quatre unités hôtes (atelier, update, repair, repair.timer)"
 
 echo ""
-echo "✅ test_install_sh.sh : 25 cas OK"
+echo "✅ test_install_sh.sh : 27 cas OK"

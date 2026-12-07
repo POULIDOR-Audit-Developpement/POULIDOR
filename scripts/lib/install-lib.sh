@@ -283,13 +283,14 @@ install_host_service() {  # install_host_service <nom[.service|.timer]> : 0 si l
     # `--check` scanne tous les gabarits packaging/*.service et *.timer — le
     # remède `sudo ./install.sh` doit couvrir le même univers, sinon une étape
     # hôte détectée ne peut jamais être levée.
-    local nom="$1" ext="service" label="Service"
+    local nom="$1" ext="service" label="Service" no_start=0
+    [ "${2:-}" = "--no-start" ] && no_start=1
     case "$nom" in
         *.timer) ext="timer" ; nom="${nom%.timer}" ; label="Timer" ;;
         *.service) nom="${nom%.service}" ;;
     esac
     local dst="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/hubctl-$nom.$ext"
-    local rendered="" tmp="" errf=""
+    local rendered="" tmp="" errf="" changed=0 unit="" out=""
     errf="$(mktemp)" || { warn "mktemp indisponible — unité $nom ignorée (relancer ./install.sh)"; return 1; }
     if ! rendered="$(render_unit "hubctl-$nom.$ext" 2>"$errf")"; then
         if [ -s "$errf" ]; then
@@ -306,19 +307,37 @@ install_host_service() {  # install_host_service <nom[.service|.timer]> : 0 si l
         return 1
     fi
     printf '%s\n' "$rendered" > "$tmp"
+    # Contrat « jamais fatal » (constat labo 07/12 : `enable --now` d'un service
+    # one-shot attend la fin du cycle et propage son code de sortie → install.sh
+    # mourait en silence sous set -e) : un échec systemd est signalé, il
+    # n'arrête jamais l'installeur.
     if [ ! -f "$dst" ] || ! cmp -s "$tmp" "$dst"; then
+        changed=1
         install -m 644 "$tmp" "$dst"
-        systemctl daemon-reload
-        if systemctl is-active --quiet "hubctl-$nom.$ext"; then
-            systemctl restart "hubctl-$nom.$ext"
+        systemctl daemon-reload || warn "daemon-reload impossible — à relancer : sudo systemctl daemon-reload"
+    fi
+    unit="hubctl-$nom.$ext"
+    if [ "$no_start" = 1 ]; then
+        # Service one-shot piloté par un timer (ex. hubctl-repair.service) :
+        # activé SANS être démarré — `enable --now` attendrait la fin du
+        # premier cycle de réparation et propagerait son code de sortie.
+        if out="$(systemctl enable "$unit" 2>&1)"; then
+            ok "$label $nom activé sans démarrage (piloté par son timer)"
+        else
+            warn "Activation de $unit impossible — $out"
+        fi
+    elif [ "$changed" = 1 ] && systemctl is-active --quiet "$unit"; then
+        if out="$(systemctl restart "$unit" 2>&1)"; then
             ok "$label $nom mis à jour et redémarré"
         else
-            systemctl enable --now "hubctl-$nom.$ext" >/dev/null 2>&1
-            ok "$label $nom installé et activé"
+            warn "Redémarrage de $unit impossible — $out"
         fi
     else
-        systemctl enable --now "hubctl-$nom.$ext" >/dev/null 2>&1
-        ok "$label $nom déjà à jour"
+        if out="$(systemctl enable --now "$unit" 2>&1)"; then
+            if [ "$changed" = 1 ]; then ok "$label $nom installé et activé"; else ok "$label $nom déjà à jour"; fi
+        else
+            warn "Activation de $unit impossible — $out"
+        fi
     fi
     rm -f "$tmp"
     return 0
