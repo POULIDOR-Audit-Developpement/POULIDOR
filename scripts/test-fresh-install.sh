@@ -141,10 +141,10 @@ check "hubctl-start-prod" in_vm "cd ~/POULIDOR && ./hubctl start prod"
 # « simulation » si une release est déjà publiée) : code 0 dans les deux cas,
 # avec une ligne `verdict :` terminale. Le code seul ne suffirait pas à prouver
 # que c'est bien le moteur qui a répondu.
-# Le méta est détaché avant le job : un déploiement réel est en HEAD détaché
-# (état toléré par les pré-checks depuis hubctl 0.21.0) — un checkout de dev
-# attaché à une branche non-main est volontairement bloqué par les pré-checks.
-check "update-plan" in_vm 'cd ~/POULIDOR && git checkout -q --detach && OUT=$(./hubctl --dry-run update hub --yes 2>&1); RC=$?; echo "$OUT"; [ "$RC" -eq 0 ] && printf "%s\n" "$OUT" | grep -q "verdict :"'
+# Le méta est renommé `main` avant le job : un client réel est installé depuis
+# `main` (attaché) et les pré-checks de `update hub` l'exigent — le harnais,
+# lui, installe depuis la branche testée (`git clone -b <branche>`).
+check "update-plan" in_vm 'cd ~/POULIDOR && git branch -M main && OUT=$(./hubctl --dry-run update hub --yes 2>&1); RC=$?; echo "$OUT"; [ "$RC" -eq 0 ] && printf "%s\n" "$OUT" | grep -q "verdict :"'
 
 # ── A8 : app de test bout-en-bout ──
 check "socle-build" in_vm 'cd ~/POULIDOR && ./hubctl socle build'
