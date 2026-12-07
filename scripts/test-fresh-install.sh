@@ -133,6 +133,16 @@ check "admin-login" in_vm 'cd ~/POULIDOR; PW=$(grep -E "^ADMIN_PASSWORD=" HUB_ba
 check "hubctl-vpn-status" in_vm "cd ~/POULIDOR && ./hubctl vpn status"
 check "hubctl-start-prod" in_vm "cd ~/POULIDOR && ./hubctl start prod"
 
+# ── update-plan : le moteur de mise à jour répond sur une installation fraîche ──
+# `--dry-run` est l'option globale (avant la sous-commande) : le job soumis au
+# démon (l'unité hubctl-update est posée par install.sh) fait toute la
+# préparation puis s'arrête au plan — RIEN de vivant n'est touché. Sur un parc
+# fraîchement installé, le verdict est `succeeded` (« déjà à la cible », ou
+# « simulation » si une release est déjà publiée) : code 0 dans les deux cas,
+# avec une ligne `verdict :` terminale. Le code seul ne suffirait pas à prouver
+# que c'est bien le moteur qui a répondu.
+check "update-plan" in_vm 'cd ~/POULIDOR && OUT=$(./hubctl --dry-run update hub --yes 2>&1); RC=$?; echo "$OUT"; [ "$RC" -eq 0 ] && printf "%s\n" "$OUT" | grep -q "verdict :"'
+
 # ── A8 : app de test bout-en-bout ──
 check "socle-build" in_vm 'cd ~/POULIDOR && ./hubctl socle build'
 # Une commande : create_app.sh copie le template ET lance son INITIALISE.py (mode

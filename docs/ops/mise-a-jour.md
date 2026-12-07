@@ -31,36 +31,160 @@ existe partout : `hubctl --dry-run update hub`, `./hub.sh update --dry-run`.
 
 ## Sémantique de `update hub`
 
-Le **méta-repo POULIDOR est la source de vérité** : `update hub` tire le méta
-(`--ff-only`), aligne les sous-modules (`submodule update`), puis build → up →
-health. En cas d'échec build/up/health : rollback du pointeur méta **et** du
-sous-module (+ snapshot DB). Le Hub est **bloquant** dans `update all` : s'il
-échoue, les apps ne sont pas touchées.
+Depuis la livraison 1 du moteur, `hubctl update hub` ne met plus le Hub à jour
+lui-même : la CLI est un **client du moteur de mise à jour** — le démon hôte
+`hubctl-update` (port 8778, posé par `install.sh` / `hubctl init`). Elle soumet
+un job, affiche le plan, demande l'approbation, suit l'exécution et traduit le
+verdict en code de retour. L'interface Hub et la CLI passent par le **même
+moteur** (un seul chemin de code) ; moteur injoignable → message + consigne
+(`sudo systemctl status hubctl-update`), jamais d'exécution locale parallèle.
+Le méta-repo POULIDOR reste la source de vérité : la mise à jour avance le
+méta et aligne les sous-modules aux **SHA figés par le plan**.
 
-> Couverture des builds : `update hub` rebuild HUB_base (`make build` +
-> `up-prod`) ; `hubctl` est un script bash (aucun build). Une release qui avance
-> **HUBsocle** (images `poulidor/socle-api|web`) exige un complément :
-> `hubctl socle build` puis rebuild des apps consommatrices — hors flux `update hub`.
+### La transaction (six étapes)
 
-## Mise à jour via l'interface Hub (hub 0.82+ / hubctl 0.18+ / HUB_base 3.85+)
+| Étape | Ce qui se passe |
+|---|---|
+| 1. Préparer | fetch de la cible (HTTPS + PAT, URL explicite) dans un espace à part, images pré-construites, `.env` final calculé une seule fois, détection des étapes hôte — **rien de vivant n'est touché** |
+| 2. Contrôler | plan en attente d'approbation (`awaiting_approval`) : versions de→à, clés `.env` ajoutées/retirées, valeurs obligatoires manquantes demandées ; étape hôte requise → `blocked_host_step` (voir plus bas) |
+| 3. Point de restauration | images en service re-marquées, dump de la base (à chaud), copie du `.env` — dans `journal/<id>/restore/` |
+| 4. Bascule courte | arrêt propre, méta avancé au SHA figé (fast-forward **local**, plus de pull réseau), `.env` final écrit tel quel, `up -d` depuis des images **déjà construites** — la bascule ne build pas |
+| 5. Porte de santé | `/api/health` sain **et** version attendue |
+| 6. Verdict | `succeeded` ; sinon **retour arrière automatique** (`rolled_back`) : base restaurée proprement (`DROP`/`CREATE` + replay du dump vérifié), `.env` et images d'origine, porte de santé rejouée. Retour arrière lui-même en échec → `rollback_failed` : point conservé + procédure manuelle |
 
-Pour les administrateurs : un **badge orange** à côté de la version dans la navbar
-signale qu'un composant du socle est en avance sur `origin/main`. Le bouton
-« Mettre à jour le Hub et le socle » (admin → onglet **Mises à jour**) exécute
-strictement `hubctl update hub` (mêmes pré-checks, même rollback) avec suivi live
-du log et reconnexion automatique pendant le redémarrage du Hub.
+La file est **sérielle** : un seul job à la fois (les demandes concurrentes
+sont refusées — « un job est déjà en cours »). Une approbation en attente
+expire au bout de 24 h. Après une coupure (démon, Hub, reboot), la reprise est
+automatique au retour du démon : bascule attestée → retour arrière ; sinon le
+job passe `interrupted` (artefacts conservés) et reprend d'une relance.
+`--dry-run` (option globale : `hubctl --dry-run update hub`) fait toute la
+préparation, affiche le plan puis le verdict `dry_run` — rien d'appliqué. Parc
+déjà à la cible → verdict `already_up_to_date`.
 
-- **Prérequis** : le service hôte `hubctl-update` doit tourner
-  (`hubctl init` l'installe ; vérification :
-  `curl -H "X-Atelier-Token: $(cat ~/.config/hubctl/atelier_token)" http://172.17.0.1:8778/health`).
-- **Périmètre** : Hub + composants socle uniquement (méta + submodules). Les apps
-  `APPS/` gardent leurs boutons individuels (page Santé des apps).
+### Où lire un journal
+
+Tout vit **sur l'hôte**, dans `~/.config/hubctl/journal/<id>/` (source de
+vérité, jamais dans la base du Hub) :
+
+| Fichier | Contenu |
+|---|---|
+| `job.json` | état courant du job, plan, verdict, versions |
+| `events.jsonl` | chronologie append-only (début/fin/résultat de chaque étape) |
+| `plan.json` | le plan soumis à approbation |
+| `logs/<étape>.log` | sorties complètes (prechecks, fetch, build, switch, up, health, rollback…) |
+| `restore/` | point de restauration : manifeste, dump de base, `.env` d'avant |
+
+Purge : les jobs terminaux les plus anciens partent au-delà des 20 derniers
+(ou 200 Mo au total) ; un job non terminal n'est jamais supprimé.
+
+### Étape hôte requise : `blocked_host_step`
+
+Si l'installation hôte exige une action root (unités systemd à jour, paquets…),
+le job s'arrête **avant toute modification** avec la liste des écarts et une
+**seule consigne** :
+
+```bash
+sudo ./install.sh   # idempotent, relançable sans risque
+```
+
+Relancez ensuite la mise à jour : elle reprend après recontrôle — jamais un
+second « sudo » à côté. Le moteur lui-même n'a **aucun droit sudo**.
+
+### Source des mises à jour
+
+Par défaut : l'`origin` du méta vivant, **normalisée en HTTPS** — le dépôt
+public sur une installation standard, le fork client sinon (jamais de downgrade
+de lignée, jamais l'origin SSH). Pour la changer (fork → public, dépôt nu
+local…) :
+
+```bash
+hubctl update --set-source https://github.com/<org>/POULIDOR.git
+printf '%s' "$PAT" | hubctl update --set-source https://github.com/<org>/POULIDOR.git --set-source-pat-stdin
+hubctl update --show-source   # n'affiche JAMAIS la valeur du PAT
+```
+
+La source vit dans `~/.config/hubctl/update_source.json` ; le PAT dans
+`update_source.pat` (mode 0600, lu sur stdin — jamais en argv ni dans un
+journal). Sur un dépôt public, aucun PAT n'est envoyé (usage anonyme).
+
+### Budgets par étape (`HUBCTL_ENGINE_BUDGET_*`)
+
+Chaque étape a un budget en secondes ; au-delà, **tout son groupe de
+processus** est tué (aucun fil orphelin). Défauts :
+
+| Variable | Étape | Défaut |
+|---|---|---|
+| `HUBCTL_ENGINE_BUDGET_FETCH` | fetch git | 600 s (10 min) |
+| `HUBCTL_ENGINE_BUDGET_BUILD` | build des images | 2700 s (45 min) |
+| `HUBCTL_ENGINE_BUDGET_UP` | `up -d` | 300 s (5 min) |
+| `HUBCTL_ENGINE_BUDGET_HEALTH` | porte de santé | 300 s (5 min) |
+| `HUBCTL_ENGINE_BUDGET_DUMP` | dump de base | 600 s (10 min) |
+| `HUBCTL_ENGINE_BUDGET_HOST_CHECK` | `install.sh --check` | 60 s |
+
+### Codes de retour de `hubctl update hub`
+
+| Code | Signification |
+|---|---|
+| `0` | `succeeded` — mise à jour faite, déjà à la cible, ou dry-run |
+| `1` | échec : pré-checks, build, `blocked_host_step` (consigne affichée), job déjà en cours, refus/annulation |
+| `2` | confirmation impossible : pas de terminal interactif sans `--yes` (ou valeurs obligatoires manquantes hors terminal) — rien n'est approuvé ni annulé |
+| `3` | `rolled_back` — retour arrière automatique effectué, parc à l'état d'avant |
+| `4` | moteur injoignable, ou ancien démon encore en service (consigne affichée) |
+
+> Couverture des builds : le moteur reconstruit les images du compose du Hub
+> (`docker compose build` dans l'espace de travail) ; `hubctl` reste un script
+> bash (aucun build). Une release qui avance **HUBsocle** (images
+> `poulidor/socle-api|web`) exige le même complément qu'avant : `hubctl socle
+> build` puis rebuild des apps consommatrices — hors flux `update hub` en
+> livraison 1.
+
+## Mise à jour via l'interface Hub (livraison 1 du moteur)
+
+Pour les administrateurs : un **badge orange** à côté de la version dans la
+navbar signale qu'un composant du socle est en avance sur `origin/main`. Le
+bouton « Mettre à jour le Hub et le socle » (admin → onglet **Mises à jour**)
+déclenche le **moteur de mise à jour** via ses routes historiques, devenues des
+adaptateurs (`POST /update/run` puis `GET /update/job`, forme inchangée pour
+l'interface) :
+
+- le `confirm()` du navigateur **tient lieu d'approbation** : le job soumis est
+  auto-approuvé (limite assumée de cette livraison — le plan complet reste
+  lisible dans le journal ; la CLI, elle, montre le plan puis demande
+  confirmation) ;
+- un besoin d'étape hôte apparaît comme **un échec expliqué** dans le suivi
+  (`cause : étapes hôte requises…`, `remède : sudo ./install.sh`) — il suffit
+  de faire l'étape puis de **relancer le bouton** ;
+- le suivi reste en direct avec reconnexion automatique pendant le redémarrage
+  du Hub ; `success` = verdict `succeeded` du moteur, `failed` = tout autre
+  état terminal (cause et remède joints dans le journal affiché).
+
+Le centre de mises à jour complet (plan approuvable, suivi étape par étape,
+historique, retour manuel) est la livraison suivante.
+
+- **Prérequis** : le service hôte `hubctl-update` doit tourner **et être le
+  moteur** (`hubctl init` l'installe ; vérification :
+  `curl -H "X-Atelier-Token: $(cat ~/.config/hubctl/atelier_token)" http://172.17.0.1:8778/health`
+  → la réponse porte la clé `engine`).
+- **Périmètre** : Hub + composants socle uniquement (méta + sous-modules). Les
+  apps `APPS/` gardent leurs boutons individuels (page Santé des apps).
+- **Journal** : l'état des jobs vit dans `~/.config/hubctl/journal/<id>/` —
+  `update_state.json` n'est plus écrit.
+- **Transition (une seule fois par station)** : le moteur arrive par une mise à
+  jour ordinaire du parc — un `git pull` qui l'apporte, **aucune étape root
+  pour le déployer** — puis un seul redémarrage du démon :
+  `sudo systemctl restart hubctl-update`. Sans lui, le client signale «
+  l'ancien démon update-agent est encore en service » et refuse poliment (jamais
+  de boucle) ; ensuite, chaque mise à jour du Hub tend elle-même la main au
+  démon neuf en fin de course.
+- **Réparation nocturne** : le cycle automatique (`hubctl-repair.timer`)
+  **refuse de tourner pendant un job moteur actif** (refus journalisé) — un
+  cycle de réparation n'est jamais parallèle à une mise à jour.
 - **Arrêt manuel** : `systemctl stop hubctl-update` (le process spawn un enfant —
   ne pas tuer le PID nohup à la main, passer par systemd).
 - **Voie de secours** : si l'UI est en échec (service hôte down, badge
-  « service indisponible »), revenir à la routine CLI ci-dessus ; l'état du job
-  reste lisible dans `~/.config/hubctl/update_state.json` et les logs dans
-  `~/.config/hubctl/update_logs/`.
+  « service indisponible »), revenir à la routine CLI ci-dessus —
+  `hubctl update hub` reste la voie de secours documentée, plus fine : plan,
+  confirmation explicite, verdict détaillé (codes de retour plus haut).
 
 ## Réécriture d'historique : migration du déploiement (méta 0.80.14+)
 
