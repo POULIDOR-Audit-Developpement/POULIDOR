@@ -252,10 +252,11 @@ conservé et la procédure manuelle est affichée), `2` confirmation refusée,
 comprise), `4` moteur injoignable ou ancien démon.
 
 **Plusieurs cibles** (`hubctl update <slug> <slug>`, `*`, `all`) : le
-**nombre d'échecs** de la série — un retour arrière compte pour un échec. Les
-codes `2` et `4` sont rendus tels quels et arrêtent la série. Le motif précis
-de chaque app se lit dans le verdict affiché à la fin du suivi et dans le
-journal du moteur.
+**nombre d'échecs** de la série — un retour arrière compte pour un échec ;
+lorsque la liste ou le joker ne couvre qu'**une seule** app, le code du moteur
+est rendu, comme pour une app seule. Les codes `2` et `4` sont rendus tels
+quels et arrêtent la série. Le motif précis de chaque app se lit dans le
+verdict affiché à la fin du suivi et dans le journal du moteur.
 
 ### Installer une app
 
