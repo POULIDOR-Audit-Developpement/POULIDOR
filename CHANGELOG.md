@@ -1,3 +1,15 @@
+## [0.97.0] - 9 décembre 2026
+
+### ⚡ Pointeur HUB_base 3.125.0 — réparation automatique des identifiants M2M orphelins (livraison 3)
+
+- `HUB_base` 3.124.0 → **3.125.0** : quand une app approuvée est en impasse
+  M2M, le Hub répare seul — rotation du secret du compte propriétaire,
+  poussée des identifiants dans le conteneur, attente d'adoption, restart
+  optionnel. Déclenchement automatique (`M2M_AUTOHEAL_ENABLED`) ou endpoint
+  admin (`m2m-heal` / `m2m-heal-reset`). Garde-fous : rotation unique,
+  cadences, espacement concurrent, secret jamais en clair, propriétaire
+  canonique unique. Détail dans le CHANGELOG de HUB_base 3.125.0.
+
 ## [0.96.0] - 8 décembre 2026
 
 ### 📣 Pour les utilisateurs
