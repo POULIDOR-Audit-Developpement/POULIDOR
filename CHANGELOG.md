@@ -1,5 +1,20 @@
 ## [0.96.0] - 8 décembre 2026
 
+### 📣 Pour les utilisateurs
+- **Ajouté** : la mise à jour et l'installation des applications passent par
+  l'outil de mise à jour sécurisé : le plan est affiché avant d'agir, une
+  confirmation est demandée, une sauvegarde complète est prise, et si la
+  nouvelle version ne fonctionne pas, l'ancienne revient automatiquement,
+  base de données comprise.
+- **Ajouté** : `hubctl update apps-scan` fait le point sur les applications
+  du parc : à jour, en retard, ou non gérables — et pourquoi.
+- **Amélioré** : à l'installation d'une application, les mots de passe et
+  clés sont générés automatiquement — plus rien à inventer ni à noter.
+- **Corrigé** : la sauvegarde de sécurité est prise avant la construction
+  des nouvelles images ; la restauration de la base est fiable ; un message
+  clair explique quoi faire quand une image de service n'est plus reconnue
+  par le système.
+
 ### ⚡ Pointeur hubctl 0.30.0 — apps par le moteur transactionnel (livraison 2)
 - `hubctl_src` 0.29.0 → **0.30.0** : mise à jour et installation des apps par
   le moteur de jobs (identité résolue à la soumission — dossier réel et projet
@@ -12,6 +27,14 @@
   plus » et étape hôte), README de hubctl alignés sur le moteur.
 
 ## [0.95.0] - 7 décembre 2026
+
+### 📣 Pour les utilisateurs
+- **Ajouté** : la mise à jour du Hub s'appuie sur un nouveau mécanisme sûr :
+  le plan des opérations est affiché et confirmé avant toute modification,
+  une sauvegarde complète est prise, et si la nouvelle version ne repasse
+  pas les contrôles de santé, l'ancienne est restaurée automatiquement,
+  base de données comprise. Une opération interrompue (coupure, reboot)
+  reprend où elle s'était arrêtée.
 
 ### ⚡ Pointeur hubctl 0.29.0 — moteur transactionnel de mise à jour du Hub (livraison 1)
 - `hubctl_src` 0.28.2 → **0.29.0** : moteur de mise à jour du Hub journalisé,
