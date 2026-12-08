@@ -48,9 +48,9 @@ méta et aligne les sous-modules aux **SHA figés par le plan**.
 
 | Étape | Ce qui se passe |
 |---|---|
-| 1. Préparer | fetch de la cible (HTTPS + PAT, URL explicite) dans un espace à part, images pré-construites, `.env` final calculé une seule fois, détection des étapes hôte — **rien de vivant n'est touché** |
+| 1. Préparer | fetch de la cible (HTTPS + PAT, URL explicite) dans un espace à part ; étiquettes de retour arrière `:rollback-<version>` posées sur l'image **en service**, **avant** le build ; images pré-construites ; `.env` final calculé une seule fois ; détection des étapes hôte — **rien de vivant n'est touché** (un job non appliqué — plan à sec, échec avant la bascule — rend `:latest` à l'image en service et retire ses étiquettes) |
 | 2. Contrôler | plan en attente d'approbation (`awaiting_approval`) : versions de→à, clés `.env` ajoutées/retirées, valeurs obligatoires manquantes demandées ; étape hôte requise → `blocked_host_step` (voir plus bas) |
-| 3. Point de restauration | images en service re-marquées, dump de la base (à chaud), copie du `.env` — dans `journal/<id>/restore/` |
+| 3. Point de restauration | étiquettes de retour arrière vérifiées (posées à la préparation sur l'image que les conteneurs lancent réellement), dump de la base (à chaud), copie du `.env` — dans `journal/<id>/restore/` |
 | 4. Bascule courte | arrêt propre, méta avancé au SHA figé (fast-forward **local**, plus de pull réseau), `.env` final écrit tel quel, `up -d` depuis des images **déjà construites** — la bascule ne build pas |
 | 5. Porte de santé | `/api/health` sain **et** version attendue |
 | 6. Verdict | `succeeded` ; sinon **retour arrière automatique** (`rolled_back`) : base restaurée proprement (`DROP`/`CREATE` + replay du dump vérifié), `.env` et images d'origine, porte de santé rejouée. Retour arrière lui-même en échec → `rollback_failed` : point conservé + procédure manuelle |
@@ -83,8 +83,9 @@ Purge : les jobs terminaux les plus anciens partent au-delà des 20 derniers
 ### Étape hôte requise : `blocked_host_step`
 
 Si l'installation hôte exige une action root (unités systemd à jour, paquets…),
-le job s'arrête **avant toute modification** avec la liste des écarts et une
-**seule consigne** :
+le job s'arrête **avant toute modification du parc en service** avec la liste
+des écarts et une **seule consigne** (les images de la nouvelle version sont
+déjà construites dans l'espace de travail : la reprise n'a rien à reconstruire) :
 
 ```bash
 sudo ./install.sh   # idempotent, relançable sans risque
@@ -175,12 +176,13 @@ La transaction est celle du Hub (six étapes, cf. « Sémantique de `update hub`
   `APPS/<dossier>/` posé à côté d'un `HUBsocle/` checkout à la version du pin
   `APP_SOCLE_VERSION` (pin introuvable → refus, remède `./hubctl socle
   build` ; sans pin, tête du socle du parc) ; `.env` final calculé une fois ;
-  build des images dans le work space — l'app vivante n'est pas touchée ;
+  étiquettes de retour arrière `:rollback-<version>` posées sur l'image en
+  service **avant** le build (le build reprend le nom `:latest`) ; build des
+  images dans le work space — l'app vivante n'est pas touchée ;
 - **plan** : versions de → à, dossier et projet compose réels, fusion du
   `.env`, étapes hôte, avertissements ;
-- **point de restauration** : images des services construits re-marquées
-  `:rollback-<version>`, `pg_dump` de la base postgres de l'app, copie du
-  `.env` ;
+- **point de restauration** : étiquettes de retour arrière `:rollback-<version>`
+  vérifiées, `pg_dump` de la base postgres de l'app, copie du `.env` ;
 - **bascule courte** : arrêt du projet, avancement du dépôt au SHA figé,
   `.env` final, `up -d` depuis des images déjà construites — jamais
   `sync-env`, jamais `make` ;
@@ -206,11 +208,19 @@ Plusieurs cibles : `hubctl update hub <slug> <slug>` fait le Hub d'abord puis
 les apps l'une après l'autre (le moteur est sériel) ; `*` / `all` = le Hub et
 les apps gérées ; la série s'arrête sur un code `2` ou `4`.
 
-### Codes de retour de `hubctl update app`
+### Codes de sortie de `hubctl update app`
 
-Les mêmes que `update hub` : `0` succès, `1` échec, `2` confirmation refusée,
-`3` retour arrière automatique effectué (l'app est à l'état d'avant, base
-comprise), `4` moteur injoignable ou ancien démon.
+La commande rend le **nombre d'échecs** de la série (contrat hérité de
+l'ancienne CLI) : `0` si la cible est atteinte (ou plan à sec, ou déjà à la
+cible), `1` ou plus sinon. Un **retour arrière automatique** (`rolled_back` :
+l'app est à l'état d'avant, base comprise) compte pour un échec, de même
+qu'un `rollback_failed` — le motif précis se lit dans le **verdict** affiché à
+la fin du suivi et dans le journal du moteur. Seuls `2` (confirmation
+impossible) et `4` (moteur injoignable ou ancien démon) sont rendus tels quels
+et arrêtent la série.
+
+> Ce n'est pas le contrat de `update hub`, qui rend le code du moteur
+> (`3` = retour arrière) : l'alignement des deux est une décision ouverte.
 
 ### Installer une app
 
@@ -252,6 +262,9 @@ PAT ne figure jamais dans un journal, un `job.json` ni une ligne de commande.
 
 - une **reprise** (`resume`) dont la cible a changé exige une **nouvelle
   approbation** : l'admin a approuvé un plan, pas un autre ;
+- un job **non appliqué** (plan à sec, échec avant la bascule) laisse le parc
+  exactement comme avant : `:latest` est rendu à l'image en service, les
+  étiquettes de retour arrière sont retirées ;
 - les images attendues sont **re-vérifiées avant le point de restauration** :
   une image disparue pendant l'attente donne un échec propre, rien n'est
   modifié ;
