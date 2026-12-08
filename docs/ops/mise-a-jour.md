@@ -53,7 +53,7 @@ méta et aligne les sous-modules aux **SHA figés par le plan**.
 | 3. Point de restauration | étiquettes de retour arrière vérifiées (posées à la préparation sur l'image que les conteneurs lancent réellement), dump de la base (à chaud), copie du `.env` — dans `journal/<id>/restore/` |
 | 4. Bascule courte | arrêt propre, méta avancé au SHA figé (fast-forward **local**, plus de pull réseau), `.env` final écrit tel quel, `up -d` depuis des images **déjà construites** — la bascule ne build pas |
 | 5. Porte de santé | `/api/health` sain **et** version attendue |
-| 6. Verdict | `succeeded` ; sinon **retour arrière automatique** (`rolled_back`) : base restaurée proprement (`DROP`/`CREATE` + replay du dump vérifié), `.env` et images d'origine, porte de santé rejouée. Retour arrière lui-même en échec → `rollback_failed` : point conservé + procédure manuelle |
+| 6. Verdict | `succeeded` ; sinon **retour arrière automatique** (`rolled_back`) : base restaurée proprement (attente que la base réponde, connexions terminées, `DROP`/`CREATE` + replay du dump vérifié), `.env` et images d'origine, porte de santé rejouée. Retour arrière lui-même en échec → `rollback_failed` : point conservé + procédure manuelle |
 
 La file est **sérielle** : un seul job à la fois (les demandes concurrentes
 sont refusées — « un job est déjà en cours »). Une approbation en attente
@@ -93,6 +93,10 @@ sudo ./install.sh   # idempotent, relançable sans risque
 
 Relancez ensuite la mise à jour : elle reprend après recontrôle — jamais un
 second « sudo » à côté. Le moteur lui-même n'a **aucun droit sudo**.
+
+> Un **plan à sec** (`--dry-run`) bloqué par une étape hôte reste un plan à
+> sec : après « recontrôler », il se termine par le verdict `dry_run`, rien
+> n'est appliqué. Relancez sans `--dry-run` pour mettre à jour.
 
 ### Refus « lance une image que le démon ne connaît plus »
 
@@ -292,9 +296,14 @@ PAT ne figure jamais dans un journal, un `job.json` ni une ligne de commande.
 
 - une **reprise** (`resume`) dont la cible a changé exige une **nouvelle
   approbation** : l'admin a approuvé un plan, pas un autre ;
-- un job **non appliqué** (plan à sec, échec avant la bascule) laisse le parc
-  exactement comme avant : `:latest` est rendu à l'image en service, les
-  étiquettes de retour arrière sont retirées ;
+- un job **non appliqué** (plan à sec, échec avant la bascule, **annulation**
+  — par un clic, par une nouvelle demande qui le remplace, ou par expiration à
+  24 h —) laisse le parc exactement comme avant : `:latest` est rendu à
+  l'image en service, les étiquettes de retour arrière sont retirées ;
+- un **plan à sec ne s'applique jamais**, y compris derrière une étape hôte ;
+- le retour arrière **attend que la base accepte les connexions** avant de la
+  restaurer (elle vient d'être relancée) ; au bout de 120 s sans réponse,
+  `rollback_failed` avec la cause ;
 - les images attendues sont **re-vérifiées avant le point de restauration** :
   une image disparue pendant l'attente donne un échec propre, rien n'est
   modifié ;
