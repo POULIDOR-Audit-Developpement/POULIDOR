@@ -244,17 +244,18 @@ les apps gérées ; la série s'arrête sur un code `2` ou `4`.
 
 ### Codes de sortie de `hubctl update app`
 
-La commande rend le **nombre d'échecs** de la série (contrat hérité de
-l'ancienne CLI) : `0` si la cible est atteinte (ou plan à sec, ou déjà à la
-cible), `1` ou plus sinon. Un **retour arrière automatique** (`rolled_back` :
-l'app est à l'état d'avant, base comprise) compte pour un échec, de même
-qu'un `rollback_failed` — le motif précis se lit dans le **verdict** affiché à
-la fin du suivi et dans le journal du moteur. Seuls `2` (confirmation
-impossible) et `4` (moteur injoignable ou ancien démon) sont rendus tels quels
-et arrêtent la série.
+**Une app seule** (`hubctl update app <slug>` ou `hubctl update <slug>`) : le
+code du moteur, comme `update hub` — `0` succès (ou plan à sec, ou déjà à la
+cible), `1` échec (y compris `rollback_failed` : le point de restauration est
+conservé et la procédure manuelle est affichée), `2` confirmation refusée,
+`3` retour arrière automatique effectué (l'app est à l'état d'avant, base
+comprise), `4` moteur injoignable ou ancien démon.
 
-> Ce n'est pas le contrat de `update hub`, qui rend le code du moteur
-> (`3` = retour arrière) : l'alignement des deux est une décision ouverte.
+**Plusieurs cibles** (`hubctl update <slug> <slug>`, `*`, `all`) : le
+**nombre d'échecs** de la série — un retour arrière compte pour un échec. Les
+codes `2` et `4` sont rendus tels quels et arrêtent la série. Le motif précis
+de chaque app se lit dans le verdict affiché à la fin du suivi et dans le
+journal du moteur.
 
 ### Installer une app
 
