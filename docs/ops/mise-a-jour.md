@@ -94,6 +94,36 @@ sudo ./install.sh   # idempotent, relançable sans risque
 Relancez ensuite la mise à jour : elle reprend après recontrôle — jamais un
 second « sudo » à côté. Le moteur lui-même n'a **aucun droit sudo**.
 
+### Refus « lance une image que le démon ne connaît plus »
+
+Le moteur pose ses étiquettes de retour arrière sur l'image que les
+conteneurs lancent **réellement** — c'est elle qu'un retour arrière remet en
+service. Sur le magasin d'images containerd (installations récentes, Docker
+29), un `docker compose build` — même entièrement en cache, même sans
+changement de source — donne à `:latest` une **nouvelle identité** : les
+conteneurs déjà lancés gardent l'ancienne, que le démon ne sait plus désigner.
+Un `make build`, un `docker compose build` sans `up -d`, ou un plan à sec sous
+le moteur 0.29.0 suffisent.
+
+Le moteur ne promet pas un retour arrière qu'il ne pourrait pas tenir : la
+mise à jour (le plan à sec compris) est **refusée avant le build**, sans rien
+toucher, en nommant les services en cause :
+
+```
+impossible de poser l'étiquette de retour arrière : le conteneur de « hub-api »
+lance une image que le démon ne connaît plus (sha256:…) …
+recréer ces conteneurs depuis les images en cours (ils redémarrent), puis
+relancer : cd ~/POULIDOR/HUB_base && docker compose -p hub_base up -d --force-recreate hub-api
+```
+
+Appliquez la commande affichée **telle quelle** — `--force-recreate` est
+nécessaire : quand `:latest` contient le même contenu que le conteneur, un
+simple `up -d` rend 0 sans rien recréer — puis relancez la mise à jour. Seuls
+les services nommés redémarrent (pas la base). À savoir : ces conteneurs
+tournent ensuite sur l'image que `:latest` désigne — le plus souvent le même
+contenu rebuild ; si le build était parti d'une autre source, c'est cette
+version-là qui démarre.
+
 ### Source des mises à jour
 
 Par défaut : l'`origin` du méta vivant, **normalisée en HTTPS** — le dépôt
