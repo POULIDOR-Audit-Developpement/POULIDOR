@@ -1,3 +1,16 @@
+## [0.96.0] - 8 décembre 2026
+
+### ⚡ Pointeur hubctl 0.30.0 — apps par le moteur transactionnel (livraison 2)
+- `hubctl_src` 0.29.0 → **0.30.0** : mise à jour et installation des apps par
+  le moteur de jobs (identité résolue à la soumission — dossier réel et projet
+  compose réels —, adoption par scan, secrets d'app générés par le moteur),
+  avec les correctifs de sûreté trouvés en recette sur installation fraîche
+  (détail dans le CHANGELOG de hubctl).
+- **`docs/ops/mise-a-jour.md`** : nouvelle section « Apps : mise à jour et
+  installation par le moteur » (transaction en six étapes, codes de sortie,
+  budgets, correctifs de sûreté, diagnostics « image que le démon ne connaît
+  plus » et étape hôte), README de hubctl alignés sur le moteur.
+
 ## [0.95.0] - 7 décembre 2026
 
 ### ⚡ Pointeur hubctl 0.29.0 — moteur transactionnel de mise à jour du Hub (livraison 1)
