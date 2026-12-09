@@ -324,55 +324,47 @@ Hub ; l'identité des apps n'est pas enregistrée sur la fiche ; le retour
 arrière **manuel** revient avec la livraison 4 (bouton et job `kind=rollback`)
 — l'ancien retour arrière de la CLI, qui n'avait plus d'appelant, est retiré.
 
-## Mise à jour via l'interface Hub (livraison 1 du moteur)
+## Mise à jour via l'interface Hub — le centre de mises à jour (livraison 4)
 
-Pour les administrateurs : un **badge orange** à côté de la version dans la
-navbar signale qu'un composant du socle est en avance sur `origin/main`. Le
-bouton « Mettre à jour le Hub et le socle » (admin → onglet **Mises à jour**)
-déclenche le **moteur de mise à jour** via ses routes historiques, devenues des
-adaptateurs (`POST /update/run` puis `GET /update/job`, forme inchangée pour
-l'interface) :
+Pour les administrateurs, l'onglet **Mises à jour** du Hub est le **centre** :
+carte Hub (version → cible du parc, état git), liste des apps avec badges,
+panneau de suivi partagé (étapes, durées, journal en direct), historique.
+La documentation utilisateur détaillée vit dans `HUB_base/docs/GUIDE_ADMIN.md`
+(section « Le centre de mises à jour »).
 
-- le `confirm()` du navigateur **tient lieu d'approbation** : le job soumis est
-  auto-approuvé (limite assumée de cette livraison — le plan complet reste
-  lisible dans le journal ; la CLI, elle, montre le plan puis demande
-  confirmation) ;
-- un besoin d'étape hôte apparaît comme **un échec expliqué** dans le suivi
-  (`cause : étapes hôte requises…`, `remède : sudo ./install.sh`) — il suffit
-  de faire l'étape puis de **relancer le bouton** ;
-- le suivi reste en direct avec reconnexion automatique pendant le redémarrage
-  du Hub ; `success` = verdict `succeeded` du moteur, `failed` = tout autre
-  état terminal (cause et remède joints dans le journal affiché).
-
-Le centre de mises à jour complet (plan approuvable, suivi étape par étape,
-historique, retour manuel) est la livraison suivante.
+- **Plan puis confirmation pour tout déclenchement, Hub compris** : le bouton
+  « Mettre à jour le Hub » suit le même flux que les apps — plan lisible,
+  approbation explicite d'un admin, jamais d'auto-approbation.
+- **Retour manuel** : bouton par composant quand un point de restauration
+  existe (dernière mise à jour réussie). La confirmation rappelle le texte
+  réglementaire : la base et la configuration reviennent à l'état d'avant la
+  mise à jour, ce qui a été écrit depuis est perdu, indisponibilité ~1-2 min.
+  Opération audité avec le point choisi ; le point d'origine est conservé
+  après un retour réussi (remplacé par la prochaine mise à jour réussie) et
+  un rollback ne peut pas être annulé.
+- **Notifications** : chaque verdict et chaque « étape hôte requise » notifie
+  une fois les admins actifs (message + temps réel), avec lien vers la vue.
+- **Badge navbar** : signale une mise à jour disponible ; disparaît quand
+  il n'y en a plus.
+- Le suivi **continue pendant la recréation de `hub-api`** : la mise à jour
+  du Hub recrée son propre conteneur en plein job, le front se rattache
+  automatiquement.
 
 - **Prérequis** : le service hôte `hubctl-update` doit tourner **et être le
-  moteur** (`hubctl init` l'installe ; vérification :
+  moteur en 0.32.0 minimum** (`kind=rollback`) — vérification :
   `curl -H "X-Atelier-Token: $(cat ~/.config/hubctl/atelier_token)" http://172.17.0.1:8778/health`
-  → la réponse porte la clé `engine`).
-- **Périmètre** : Hub + composants socle uniquement (méta + sous-modules). Les
-  apps `APPS/` gardent leurs boutons individuels (page Santé des apps), qui
-  passent encore par l'ancien moteur d'app de `hub-api` — retiré en livraison
-  3 ; côté CLI, les apps passent déjà par le moteur (section ci-dessus).
-- **Journal** : l'état des jobs vit dans `~/.config/hubctl/journal/<id>/` —
-  `update_state.json` n'est plus écrit.
-- **Transition (une seule fois par station)** : le moteur arrive par une mise à
-  jour ordinaire du parc — un `git pull` qui l'apporte, **aucune étape root
-  pour le déployer** — puis un seul redémarrage du démon :
-  `sudo systemctl restart hubctl-update`. Sans lui, le client signale «
-  l'ancien démon update-agent est encore en service » et refuse poliment (jamais
-  de boucle) ; ensuite, chaque mise à jour du Hub tend elle-même la main au
-  démon neuf en fin de course.
+  → la réponse porte la clé `engine`.
+- **Journal** : l'état des jobs vit dans `~/.config/hubctl/journal/<id>/`
+  (avec `restore/` = point de restauration : manifeste, dump, `.env`).
 - **Réparation nocturne** : le cycle automatique (`hubctl-repair.timer`)
   **refuse de tourner pendant un job moteur actif** (refus journalisé) — un
   cycle de réparation n'est jamais parallèle à une mise à jour.
 - **Arrêt manuel** : `systemctl stop hubctl-update` (le process spawn un enfant —
   ne pas tuer le PID nohup à la main, passer par systemd).
-- **Voie de secours** : si l'UI est en échec (service hôte down, badge
-  « service indisponible »), revenir à la routine CLI ci-dessus —
-  `hubctl update hub` reste la voie de secours documentée, plus fine : plan,
-  confirmation explicite, verdict détaillé (codes de retour plus haut).
+- **Voie de secours** : si l'UI est en échec, la CLI reste la voie documentée —
+  `hubctl update hub` (plan, confirmation explicite, verdict détaillé) et,
+  pour le retour arrière d'urgence, la procédure manuelle affichée par le
+  verdict `rollback_failed`.
 
 ## Réécriture d'historique : migration du déploiement (méta 0.80.14+)
 

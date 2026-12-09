@@ -1,3 +1,20 @@
+## [0.99.0] - 9 décembre 2026
+
+### ⚡ Livraison 4 du système de mise à jour — centre, notifications, retour manuel
+
+- **Pointeurs** : `HUB_base` 3.126.1 → **3.127.0** (centre de mises à jour,
+  notifications de verdict aux admins, retour manuel avec confirmation
+  explicite, retrait de l'interface legacy) ; `hubctl_src` 0.30.0 → **0.32.0**
+  (kind=rollback : retour manuel depuis le point conservé, gardes strictes à
+  la soumission ; 0.31.0 intercalée : réglage Source, post-verdict
+  d'installation).
+- La station doit redémarrer le démon après avoir reçu hubctl 0.32.0 :
+  `sudo systemctl restart hubctl-update` (le `/health` porte alors
+  `"engine": "0.32.0"`).
+- Documentation : GUIDE_ADMIN « Le centre de mises à jour » ; ops
+  `docs/ops/mise-a-jour.md` — section interface réécrite (centre, retour
+  manuel, notifications ; l'auto-approbation historique disparaît).
+
 ## [0.98.1] - 9 décembre 2026
 
 ### 🔧 Pointeur HUB_base 3.126.1 — consolidation des mineurs de la livraison 3
