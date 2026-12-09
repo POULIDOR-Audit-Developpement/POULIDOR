@@ -1,3 +1,12 @@
+## [0.97.1] - 9 décembre 2026
+
+### 🔧 Pointeur HUB_base 3.125.1 — consolidation de la réparation M2M
+
+- `HUB_base` 3.125.0 → **3.125.1** : redémarrage du conteneur aussi sur la
+  reprise d'une attente d'adoption (`M2M_AUTOHEAL_RESTART`), cadence de
+  réparation robuste aux horodatages *aware*, tests de réparation rendus
+  indépendants de l'environnement du poste. Détail dans le CHANGELOG de HUB_base.
+
 ## [0.97.0] - 9 décembre 2026
 
 ### ⚡ Pointeur HUB_base 3.125.0 — réparation automatique des identifiants M2M orphelins (livraison 3)
