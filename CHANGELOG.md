@@ -1,3 +1,14 @@
+## [0.98.0] - 9 décembre 2026
+
+### ⚡ Pointeur HUB_base 3.126.0 — les apps passent par le moteur depuis le Hub (livraison 3)
+
+- `HUB_base` 3.125.1 → **3.126.0** : le bouton « Mettre à jour » d'une app et
+  l'ajout depuis le catalogue pilotent le moteur de mise à jour de la station
+  (plan, confirmation, suivi des étapes, verdict) ; routes admin du proxy,
+  table miroir `update_jobs`, identité des apps sur la fiche, garde-fou
+  atelier, réglage Source, retrait de l'ancien moteur de déploiement.
+- Détail dans le CHANGELOG de HUB_base 3.126.0.
+
 ## [0.97.1] - 9 décembre 2026
 
 ### 🔧 Pointeur HUB_base 3.125.1 — consolidation de la réparation M2M
