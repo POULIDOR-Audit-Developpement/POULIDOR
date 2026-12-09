@@ -1,3 +1,11 @@
+## [0.98.1] - 9 décembre 2026
+
+### 🔧 Pointeur HUB_base 3.126.1 — consolidation des mineurs de la livraison 3
+
+- `HUB_base` 3.126.0 → **3.126.1** : consolidation des mineurs parqués de la
+  livraison 3 (miroir, réparation M2M, garde-fou atelier, identité, UI).
+  Détail dans le CHANGELOG de HUB_base.
+
 ## [0.98.0] - 9 décembre 2026
 
 ### ⚡ Pointeur HUB_base 3.126.0 — les apps passent par le moteur depuis le Hub (livraison 3)
