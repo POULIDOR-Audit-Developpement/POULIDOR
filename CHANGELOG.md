@@ -1,3 +1,16 @@
+## [0.102.1] - 10 décembre 2026
+
+### ⚡ Pointeur : hubctl 0.33.2 (close-all du serveur hôte réparé)
+
+- **Pointeur** : `hubctl_src` 0.33.1 → **0.33.2** — fix EROFS sur
+  `POST /atelier/close-all` : l'unit `hubctl-atelier.service` (durcie
+  `ProtectSystem=strict`) n'ouvrait l'écriture que sur le coffre, alors que
+  la fermeture d'atelier doit supprimer `APPS/X/.workshop.env` et le
+  manifeste `APPS/.workshop-groups.json` → `Errno 30` (atelier « toujours
+  présent », HTTP 207, incidents 07/11 et 10/12/2026). `ReadWritePaths`
+  couvre désormais `APPS/` ; contract test anti-régression ajouté.
+  Après mise à jour, reposer l'unit (`sudo hubctl` / repair) et redémarrer
+  `hubctl-atelier.service`.
 ## [0.102.0] - 10 décembre 2026
 
 ### ⚡ Pointeur : HUB_base 3.129.0 (centre de mises à jour en style cockpit)
