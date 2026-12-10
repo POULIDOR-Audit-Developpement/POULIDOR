@@ -362,9 +362,63 @@ La documentation utilisateur détaillée vit dans `HUB_base/docs/GUIDE_ADMIN.md`
 - **Arrêt manuel** : `systemctl stop hubctl-update` (le process spawn un enfant —
   ne pas tuer le PID nohup à la main, passer par systemd).
 - **Voie de secours** : si l'UI est en échec, la CLI reste la voie documentée —
-  `hubctl update hub` (plan, confirmation explicite, verdict détaillé) et,
+  `hubctl update hub` (plan, confirmation explicite, verdict détaillé),
+  `hubctl rollback <app|hub> --confirm` pour le retour arrière (livraison 5) et,
   pour le retour arrière d'urgence, la procédure manuelle affichée par le
   verdict `rollback_failed`.
+
+## Migration des stations (une fois par serveur)
+
+> La montée du démon (`hubctl-update`) vers le moteur actuel ne demande
+> **aucun `install.sh` ni étape root** : le moteur arrive par une mise à jour
+> ordinaire du parc (pull du méta), et le job de mise à jour du Hub « tend la
+> main » au démon neuf en fin de course — état terminal écrit au journal, arrêt
+> de l'ancien démon, `Restart=on-failure` relance le code neuf qui rattache le
+> journal. On migre **une station à la fois**, la suivante seulement après des
+> points de contrôle verts.
+
+1. **Précheck (avant de toucher quoi que ce soit)** :
+   - `hubctl doctor` — rapport seul, exit 1 si problème ; applique les remèdes
+     affichés (« remède : … ») avant de continuer. Un arbre sale, un sous-module
+     dérivé ou un pointeur HUB_base non aligné sont **bloquants** ;
+   - vérifier que **chaque app du serveur est locale** : `GET /api/apps`
+     (admin) → toutes les fiches `is_remote: false`. Une fiche
+     `is_remote: true` avec une `api_url` en IP Docker interne (10.42.x) est
+     une fiche « poissée » par l'installation via le catalogue (corrigé en
+     HUB_base 3.127.1) — la réparer **avant** la migration (§ ci-dessous) ;
+   - git propre sur le méta, HUB_base et chaque app (le doctor le couvre).
+2. **Migrer** : mise à jour ordinaire via le centre (plan → confirmation) ou
+   `hubctl update hub`. Le démon neuf arrive avec le parc ; aucune étape
+   manuelle n'est requise pendant la bascule.
+3. **Contrôler après la bascule** :
+   - `curl -H "X-Atelier-Token: $(cat ~/.config/hubctl/atelier_token)" http://172.17.0.1:8778/health`
+     → `"engine"` ≥ `0.32.0` (requis pour `kind=rollback`) ;
+   - `/api/health` du Hub : 200 ;
+   - chaque app : `hub_connected: true` (le register de re-boot ne repart pas
+     — c'est normal, le token M2M prend le relais) ;
+   - le journal du job montre la **passation** : le job a continué côté démon
+     neuf après l'arrêt de l'ancien ;
+   - **en secours seulement** (démon qui ne revient pas) :
+     `sudo systemctl restart hubctl-update`.
+4. **Station suivante** : seulement une fois tous les points de contrôle verts.
+
+### Réparer une fiche « poissée » (install catalogue < HUB_base 3.127.1)
+
+Une app installée depuis le catalogue avant la correction terminait avec
+`is_remote: true` et une `api_url` en IP Docker interne (10.42.x) : **le centre
+refuse toute mise à jour (422 `remote_app`)**. Réparation, dans l'ordre :
+
+1. `APP_HOST=<hub host>` dans le `.env` de l'app (l'IP LAN du Hub, la même que
+   le `HUB_HOST` du Hub) ;
+2. `docker compose -p <projet> up -d --force-recreate` depuis le dossier de
+   l'app (`--force-recreate` est obligatoire : `up -d` seul ne détecte pas
+   toujours un changement de `.env`) ;
+3. `POST /api/apps/auto-register` (admin) — corrige `api_url` et `frontend_url`
+   sur le hub host (l'auto-register ignore `custom_host`) ;
+4. `UPDATE applications SET is_remote=false WHERE slug='<slug>';` en DB du Hub —
+   **aucune voie admin ne touche ce flag** (l'app ne re-poste pas son register
+   tant que ses credentials existent : register = premier boot seulement) ;
+5. re-vérifier `GET /api/apps` : `is_remote: false` et `api_url` sur le hub host.
 
 ## Réécriture d'historique : migration du déploiement (méta 0.80.14+)
 
