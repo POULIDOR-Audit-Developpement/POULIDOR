@@ -1,3 +1,17 @@
+## [0.101.0] - 10 décembre 2026
+
+### ⚡ Pointeur : HUB_base 3.128.0 (sonde daemon + favori requis)
+
+- **Pointeur** : `HUB_base` 3.127.2 → **3.128.0** — sonde de vivacité du démon
+  hubctl (`GET /api/admin/system/daemon`, badge Cockpit « Daemon opérationnel /
+  hors ligne » piloté par la sonde dédiée dans le tick 10 s existant, panne
+  verbalisée jamais inventée) ; page « Mes préférences » : mention
+  « Choisissez un favori ★ pour enregistrer » + autosave suspendu tant qu'un
+  favori requis manque, reprise automatique au choix ; suites hôte 2691 passed
+  / Docker 2612 passed, smoke navigateur 22 assertions sur modules cuits.
+
+---
+
 ## [0.100.1] - 10 décembre 2026
 
 ### 🔧 Pointeurs : hubctl 0.33.1 + HUB_base 3.127.2 (cible du centre sur origin/main)
