@@ -1,3 +1,18 @@
+## [0.102.0] - 10 décembre 2026
+
+### ⚡ Pointeur : HUB_base 3.129.0 (centre de mises à jour en style cockpit)
+
+- **Pointeur** : `HUB_base` 3.128.0 → **3.129.0** — refonte visuelle du centre
+  de mises à jour admin dans le langage cockpit-v3 de la page Administration :
+  grille 2 colonnes (carte cockpit Hub + listes en rangées), tuiles KPI,
+  badges pilules, bandeau de suivi en étapes réelles avec durées, listes à
+  scroll confiné (jamais de layout cassé quelle que soit la taille du parc),
+  modales rollback/journal re-habillées. Modèle pur, suivi partagé et backend
+  intacts ; 13 suites de tests front vertes + vérification runtime sur image
+  construite depuis la branche (39 vérifications DOM PASS, 100 pytest).
+
+---
+
 ## [0.101.0] - 10 décembre 2026
 
 ### ⚡ Pointeur : HUB_base 3.128.0 (sonde daemon + favori requis)
