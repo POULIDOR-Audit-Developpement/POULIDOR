@@ -1,3 +1,17 @@
+## [0.100.1] - 10 décembre 2026
+
+### 🔧 Pointeurs : hubctl 0.33.1 + HUB_base 3.127.2 (cible du centre sur origin/main)
+
+- **Pointeurs** : `hubctl_src` 0.33.0 → **0.33.1** (`GET /update/app-status?slug=` :
+  cible origin/main d'une app gérée exposée par le démon) ; `HUB_base`
+  3.127.1 → **3.127.2** (update-check consulte le moteur pour les apps gérées
+  — échec = état inconnu, jamais les tags GitHub — ; gardes front jamais de
+  cible ≤ courante ; checks périmés ignorés par `fetched_at`).
+- Contexte : la source « tags GitHub » était structurellement désalignée de la
+  pratique du parc (main non taggé) — la cible des apps gérées vient désormais
+  de ce que le moteur applique réellement. Démon ancien (< 0.33.1) : état
+  « inconnu », jamais de badge faux.
+
 ## [0.100.0] - 10 décembre 2026
 
 ### 📣 Pour les utilisateurs
