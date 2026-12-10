@@ -11,6 +11,20 @@
   couvre désormais `APPS/` ; contract test anti-régression ajouté.
   Après mise à jour, reposer l'unit (`sudo hubctl` / repair) et redémarrer
   `hubctl-atelier.service`.
+## [0.103.0] - 10 décembre 2026
+
+### ⚡ Pointeur : HUB_base 3.130.0 (cache TTL des mises à jour)
+
+- **Pointeur** : `HUB_base` 3.129.0 → **3.130.0** — cache mémoire TTL côté
+  Hub pour l'admin « Mises à jour » : statut du parc 5 min, checks par app
+  15 min (single-flight par clé, erreurs moteur jamais cachées,
+  `X-Updates-Cache: hit|miss|refresh`), paramètre `?refresh=1` sur
+  update-check, front à refresh ciblé (« Vérifier maintenant » et post-job).
+  Ouverture de page instantanée à caches chauds. 115 tests backend ciblés +
+  13/13 suites front.
+
+---
+
 ## [0.102.0] - 10 décembre 2026
 
 ### ⚡ Pointeur : HUB_base 3.129.0 (centre de mises à jour en style cockpit)
