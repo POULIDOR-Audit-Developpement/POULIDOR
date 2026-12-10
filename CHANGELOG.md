@@ -1,3 +1,35 @@
+## [0.100.0] - 10 décembre 2026
+
+### 📣 Pour les utilisateurs
+- **Ajouté** : la documentation ops contient désormais la check-list de
+  migration des stations (une fois par serveur : précheck `hubctl doctor`,
+  mise à jour ordinaire via le centre, points de contrôle après la bascule)
+  et la procédure de réparation d'une fiche « poissée » par une installation
+  depuis le catalogue.
+- **Corrigé** : les applications installées depuis le catalogue ne sont plus
+  enregistrées comme « distantes » — le centre accepte de nouveau leur mise à
+  jour (HUB_base 3.127.1).
+
+### ⚡ Livraison 5 du système de mise à jour — durcissement, CLI rollback, migration
+
+- **Pointeurs** : `HUB_base` 3.127.0 → **3.127.1** (fix du défaut
+  install-catalogue → fiche `is_remote=true` : `HOST_IP` des values
+  d'installation = hub host ; masquage de la valeur des réglages secrets dans
+  la réponse du `PUT /api/settings/{key}` ; wording de la notification de
+  retour arrière du Hub ; test de contrat `loadUpdatesCenter`) ;
+  `hubctl_src` 0.32.0 → **0.33.0** (CLI `hubctl rollback <app|hub> --confirm`
+  — retour manuel depuis le dernier point conservé, même UX que `update` ;
+  durées par étape agrégées au verdict et exposées au centre — `timings`
+  remplis, §15).
+- Documentation : ops `docs/ops/mise-a-jour.md` — nouvelle section
+  « Migration des stations (une fois par serveur) » (précheck `hubctl
+  doctor`, contrôle `is_remote` par app, bascule par mise à jour ordinaire
+  sans étape root, points de contrôle post-bascule, réparation des fiches
+  poissées) ; la section interface renvoie à `hubctl rollback` comme voie de
+  secours.
+- Le démon des stations passe à 0.33.0 par la mise à jour ordinaire du parc —
+  la check-list ci-dessus décrit la migration de la flotte.
+
 ## [0.99.0] - 9 décembre 2026
 
 ### ⚡ Livraison 4 du système de mise à jour — centre, notifications, retour manuel
