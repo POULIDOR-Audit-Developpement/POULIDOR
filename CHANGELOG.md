@@ -1,3 +1,13 @@
+## [0.103.4] - 11 décembre 2026
+
+### ⚡ Pointeur : HUB_base 3.132.0 (cache de session de la santé des apps)
+
+- **Pointeur** : `HUB_base` 3.131.1 → **3.132.0** — la vue santé conserve un
+  cache de session des dernières valeurs connues (TTL 10 min) : plus de
+  « clignotement » au rechargement de la page — valeurs affichées immédiatement
+  puis mises à jour en place par le sondage ; dernières valeurs conservées
+  affichées en cas de sondage en échec.
+
 ## [0.103.3] - 11 décembre 2026
 
 ### ⚡ Pointeur : HUB_base 3.131.1 (centre de mises à jour : compteurs cohérents + scroll préservé)
