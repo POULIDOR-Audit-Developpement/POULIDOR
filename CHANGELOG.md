@@ -1,3 +1,17 @@
+## [0.103.1] - 11 décembre 2026
+
+### ⚡ Pointeur : hubctl 0.33.3 (overlay HTTPS des bascules d'app)
+
+- **Pointeur** : `hubctl` 0.33.2 → **0.33.3** — le `up -d` vivant des
+  bascules moteur (mise à jour, installation, retour arrière d'app)
+  reproduit désormais la sélection `make up` : base puis overlay
+  `docker-compose.https.yml` quand `HTTPS_ENABLED != false` et overlay
+  présent. Sans lui, chaque mise à jour d'app faisait disparaître le port
+  443 publié (frontend injoignable en https, liens Hub morts) — constaté et
+  reproduit en VM labo « pub-check » du 11/12/2026, corrigé puis
+  revalidé bout-en-bout en VM (maj app 0.0.2 → 0.0.3, https restauré).
+  1894 tests hubctl verts (dont 3 régressions nouvelles).
+
 ## [0.103.0] - 10 décembre 2026
 
 ### ⚡ Pointeur : HUB_base 3.130.0 (cache TTL des mises à jour)
