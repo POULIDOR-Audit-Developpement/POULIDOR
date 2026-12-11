@@ -1,3 +1,13 @@
+## [0.103.6] - 11 décembre 2026
+
+### ⚡ Pointeur : HUB_base 3.133.1 (test routage blindé)
+
+- **Pointeur** : `HUB_base` 3.133.0 → **3.133.1** — la suite in-container
+  n'est plus sensible à l'état `certs/` du host : fixture `no_wildcard_cert`
+  isole `pki._server_paths` dans un répertoire vide pour
+  `test_state_shows_app_with_fallback` (le wildcard réel de la prod monté
+  dans `pouly-test` faisait échouer le test sans rapport avec le code).
+
 ## [0.103.5] - 11 décembre 2026
 
 ### ⚡ Pointeur : HUB_base 3.133.0 (certification GitHub honnête)
