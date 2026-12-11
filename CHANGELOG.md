@@ -1,3 +1,16 @@
+## [0.103.5] - 11 décembre 2026
+
+### ⚡ Pointeur : HUB_base 3.133.0 (certification GitHub honnête)
+
+- **Pointeur** : `HUB_base` 3.132.0 → **3.133.0** — la certification
+  `hub-app.yaml` distingue désormais un dépôt inaccessible (token GitHub
+  invalide : 404 raw sur privé même authentifié, confirmé par sonde API) d'un
+  manifeste réellement absent (`manifest_unverifiable`, jamais une fausse
+  décertification) ; re-certification automatique de tout le cache au
+  changement de token (save setting + transition `→valid` du moniteur) ;
+  vue Apps GitHub honnête (badges Certifié / À vérifier / Non certifié avec
+  ancienneté, bannière « Token refusé » avec action de renouvellement).
+
 ## [0.103.4] - 11 décembre 2026
 
 ### ⚡ Pointeur : HUB_base 3.132.0 (cache de session de la santé des apps)
