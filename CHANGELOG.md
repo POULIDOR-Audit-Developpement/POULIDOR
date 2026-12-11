@@ -1,4 +1,18 @@
-## [0.103.2] - 11 décembre 2026
+## [0.103.3] - 11 décembre 2026
+
+### ⚡ Pointeur : HUB_base 3.131.1 (centre de mises à jour : compteurs cohérents + scroll préservé)
+
+- **Pointeur** : `HUB_base` 3.131.0 → **3.131.1** — deux corrections de la vue
+  « Mises à jour » refondée : (1) le KPI « Apps à mettre à jour » de la carte
+  Hub et le badge de la liste sortent des mêmes données mais les sweeps ne
+  re-rendaient que la liste — compteurs désalignés (ex. « 0 / 38 » face à
+  « 1 à mettre à jour ») ; les sweeps re-rendent désormais les deux cartes via
+  `ucQueueCenterRender()`. (2) Le re-rendu de la liste recréait `.uc-scroll`
+  et les pools parallèles de checks (6 + 4) faisaient sauter la liste en haut
+  pendant le chargement des statuts — position de lecture capturée/restaurée
+  et re-rendus coalescés (1 rendu / 150 ms). Tests front dédiés (rouge/vert
+  vérifié), 13/13 scripts verts.
+
 
 ### ⚡ Pointeur : HUB_base 3.131.0 (vue santé = santé + atelier, cartes verrouillées)
 
