@@ -1,3 +1,16 @@
+## [0.103.2] - 11 décembre 2026
+
+### ⚡ Pointeur : HUB_base 3.131.0 (vue santé = santé + atelier, cartes verrouillées)
+
+- **Pointeur** : `HUB_base` 3.130.0 → **3.131.0** — la vue santé des applications
+  est recentrée sur la santé et l'atelier : retrait du chip « GH », du bandeau de
+  mise à jour ambré, du bouton « Mettre à jour » et du module changelog de la vue
+  (doublons du centre Mises à jour, qui reste la surface unique des mises à jour
+  moteur). Taille des cartes verrouillée (dimensions calées sur mesures runtime)
+  avec squelettes de premier chargement : plus aucun déplacement de mise en page
+  pendant le chargement. Vérifié par harnais navigateur sur les modules servis
+  (16/16) et tests front (13/13).
+
 ## [0.103.1] - 11 décembre 2026
 
 ### ⚡ Pointeur : hubctl 0.33.3 (overlay HTTPS des bascules d'app)
